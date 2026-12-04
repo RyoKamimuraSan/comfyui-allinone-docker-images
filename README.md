@@ -105,6 +105,7 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 \
 | `ryokamimurasan/comfyui-wan22-14b-fp8-paperspace-nb` | Wan2.2 14B video generation | Wan2.2 Remix NSFW i2v 14b, wan 2.1 VAE, 4x-UltraSharp |
 | `ryokamimurasan/comfyui-qwen-image-edit-2511-paperspace-nb` | Image editing with Qwen | Qwen Image Edit fp8, 2dn_animeV3, qwen_2.5_vl_7b |
 | `ryokamimurasan/comfyui-wan22-smooth-mix-v2-paperspace-nb` | Wan2.2 smooth-mix video | smoothMixWan22 i2v models, LightX2V LoRA |
+| `ryokamimurasan/comfyui-anima-wan22-paperspace-nb` | Anima image → Wan2.2 video | Anima (aesthetic / turbo), Wan2.2 i2v 14B fp8, LightX2V 4step LoRA |
 
 ### comfyui-wan22-14b-fp8-paperspace-nb (Default)
 
@@ -131,6 +132,15 @@ Optimized for smooth-mix video generation:
 - LightX2V step distill LoRA
 - CLIP Vision model
 - Both fp8 and bf16 text encoders
+
+### comfyui-anima-wan22-paperspace-nb
+
+For animating Anima images with Wan2.2 (A5000 24GB or larger recommended):
+- Anima aesthetic v1.1 / turbo v1.2b (image generation)
+- qwen_3_06b_base text encoder, qwen_image VAE
+- Wan2.2 i2v 14B fp8 (high/low noise)
+- LightX2V 4step LoRA (high/low noise)
+- umt5_xxl_fp8 text encoder, wan 2.1 VAE
 
 ---
 
@@ -186,7 +196,7 @@ Setting `CIVITAI_API_KEY` enables:
 | ComfyUI-Custom-Scripts | [pythongosssss/ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts) |
 | ComfyUI-WanVideoWrapper* | [kijai/ComfyUI-WanVideoWrapper](https://github.com/kijai/ComfyUI-WanVideoWrapper) |
 
-*ComfyUI-WanVideoWrapper is included in `comfyui-wan22-14b-fp8-paperspace-nb` and `comfyui-wan22-smooth-mix-v2-paperspace-nb` images only.
+*ComfyUI-WanVideoWrapper is included in `comfyui-wan22-14b-fp8-paperspace-nb`, `comfyui-wan22-smooth-mix-v2-paperspace-nb` and `comfyui-anima-wan22-paperspace-nb` images only.
 
 ---
 
@@ -201,6 +211,9 @@ docker build -f Dockerfile.qwen-image-edit-2511 -t comfyui-qwen-image-edit-2511 
 
 # Wan22 Smooth Mix image
 docker build -f Dockerfile.wan22-smooth-mix -t comfyui-wan22-smooth-mix .
+
+# Anima + Wan22 image
+docker build -f Dockerfile.anima-wan22 -t comfyui-anima-wan22 .
 ```
 
 ---

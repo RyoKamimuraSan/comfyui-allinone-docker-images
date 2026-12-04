@@ -1,0 +1,168 @@
+# ============================================
+# ComfyUI All-in-One Docker Image
+# anima-wan22 版（画像: Anima / 動画: Wan 2.2 I2V 14B fp8）
+# モデルは起動時にダウンロード、カスタムノードはビルド時にインストール
+# ============================================
+
+# ============================================
+# ベースイメージ（PyTorch公式イメージ）
+# Python、PyTorch、CUDA、cuDNN全て含まれる
+# ============================================
+FROM pytorch/pytorch:2.9.1-cuda12.6-cudnn9-runtime
+
+# 環境変数（ビルド時に必要なもののみ）
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+ENV PIP_NO_CACHE_DIR=1
+
+# ============================================
+# システムパッケージのインストール
+# ============================================
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    curl \
+    aria2 \
+    libgl1-mesa-glx \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# ============================================
+# ComfyUIのインストール
+# ============================================
+WORKDIR /app
+
+# ComfyUIをクローン（--depth 1で高速化・サイズ削減）
+RUN git clone --depth 1 https://github.com/comfyanonymous/ComfyUI.git . \
+    && rm -rf .git
+
+# ComfyUIの依存関係 + JupyterLab + supervisor + websocket-client をインストール
+RUN pip install -r requirements.txt jupyterlab supervisor websocket-client && \
+    mkdir -p /var/log/supervisor && \
+    find /opt/conda/lib/python*/site-packages -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+
+# ============================================
+# ディレクトリ構造の作成
+# ============================================
+RUN mkdir -p \
+    /app/models/checkpoints \
+    /app/models/vae \
+    /app/models/loras \
+    /app/models/controlnet \
+    /app/models/upscale_models \
+    /app/models/clip \
+    /app/models/clip_vision \
+    /app/models/unet \
+    /app/models/text_encoders \
+    /app/models/diffusion_models \
+    /app/models/ultralytics/bbox \
+    /app/input \
+    /app/output \
+    /app/custom_nodes
+
+# ============================================
+# カスタムノードをビルド時にインストール
+# ============================================
+WORKDIR /app/custom_nodes
+
+# デフォルトのカスタムノードをクローン
+RUN git clone --depth 1 https://github.com/Comfy-Org/ComfyUI-Manager && \
+    git clone --depth 1 https://github.com/MoonGoblinDev/Civicomfy && \
+    git clone --depth 1 https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite && \
+    git clone --depth 1 https://github.com/ltdrdata/ComfyUI-Impact-Pack && \
+    cd ComfyUI-Impact-Pack && git submodule update --init --depth 1 && cd .. && \
+    git clone --depth 1 https://github.com/1038lab/ComfyUI-RMBG && \
+    git clone --depth 1 https://github.com/rgthree/rgthree-comfy && \
+    git clone --depth 1 https://github.com/kijai/ComfyUI-KJNodes && \
+    git clone --depth 1 https://github.com/Fannovel16/ComfyUI-Frame-Interpolation && \
+    git clone --depth 1 https://github.com/pythongosssss/ComfyUI-Custom-Scripts && \
+    git clone --depth 1 https://github.com/kijai/ComfyUI-WanVideoWrapper && \
+    git clone --depth 1 https://github.com/yolain/ComfyUI-Easy-Use && \
+    git clone --depth 1 https://github.com/melMass/comfy_mtb && \
+    rm -rf */.git
+
+# カスタムノードの依存関係を一括インストール
+RUN for dir in */; do \
+      if [ -f "$dir/requirements.txt" ]; then \
+        echo "Installing requirements for $dir" && \
+        pip install -r "$dir/requirements.txt" || true; \
+      fi; \
+    done && \
+    find /opt/conda/lib/python*/site-packages -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+
+WORKDIR /app
+
+# ============================================
+# スクリプトをコピー
+# ============================================
+COPY scripts/download_model.sh /usr/local/bin/
+COPY scripts/download_models.sh /usr/local/bin/
+COPY scripts/install_custom_nodes.sh /usr/local/bin/
+COPY scripts/keepalive.py /usr/local/bin/
+COPY scripts/init-civicomfy-apikey.js /usr/local/bin/
+COPY scripts/start.sh /app/
+COPY scripts/start-paperspace.sh /app/
+
+# supervisord設定ファイルをコピー
+COPY scripts/supervisord.conf /etc/supervisor/supervisord.conf
+COPY scripts/supervisord-paperspace.conf /etc/supervisor/supervisord-paperspace.conf
+
+# 実行権限付与
+RUN chmod +x /usr/local/bin/*.sh /usr/local/bin/keepalive.py /app/*.sh
+
+# ============================================
+# 不要ファイルの削除（イメージサイズ最適化）
+# ============================================
+RUN rm -rf /opt/conda/lib/python*/site-packages/*/tests 2>/dev/null || true && \
+    rm -rf /opt/conda/lib/python*/site-packages/*/test 2>/dev/null || true && \
+    rm -rf /opt/conda/share/doc 2>/dev/null || true
+
+# ============================================
+# モデルダウンロードURL設定（環境変数で上書き可能）
+# キャッシュ効率のためRUN命令の後に配置
+# 書式: ファイル名::URL（スペースまたは改行区切り）
+# ============================================
+ENV CHECKPOINT_URLS=""
+ENV VAE_URLS="\
+qwen_image_vae.safetensors::https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors \
+wan_2.1_vae.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors \
+"
+ENV LORA_URLS="\
+wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors \
+wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors \
+"
+ENV CONTROLNET_URLS=""
+ENV UPSCALE_URLS="\
+4x-UltraSharp.pth::https://huggingface.co/lokCX/4x-Ultrasharp/resolve/main/4x-UltraSharp.pth \
+"
+ENV CLIP_URLS=""
+ENV UNET_URLS=""
+ENV TEXT_ENCODER_URLS="\
+qwen_3_06b_base.safetensors::https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors \
+umt5_xxl_fp8_e4m3fn_scaled.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors \
+"
+ENV DIFFUSION_MODEL_URLS="\
+anima-aesthetic-v1.1.safetensors::https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-aesthetic-v1.1.safetensors \
+anima-turbo-v1.2b.safetensors::https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-turbo-v1.2b.safetensors \
+wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors \
+wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors \
+"
+ENV ULTRALYTICS_BBOX_URLS=""
+ENV CLIP_VISION_URLS=""
+
+# 追加カスタムノード用（起動時にインストール）
+ENV EXTRA_CUSTOM_NODE_URLS=""
+ENV COMFYUI_EXTRA_ARGS=""
+
+# ============================================
+# ポート公開
+# ============================================
+EXPOSE 6006 8888
+
+# ============================================
+# 起動コマンド（デフォルトはスタンドアロン用）
+# Paperspace Notebooks では /app/start-paperspace.sh を指定
+# ============================================
+CMD ["/app/start.sh"]
