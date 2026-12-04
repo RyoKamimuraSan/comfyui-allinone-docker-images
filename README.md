@@ -139,7 +139,7 @@ For animating Anima images with Wan2.2 (A5000 24GB or larger recommended):
 - Anima aesthetic v1.1 / turbo v1.2b (image generation)
 - qwen_3_06b_base text encoder, qwen_image VAE
 - Wan2.2 i2v 14B fp8 (high/low noise)
-- LightX2V 4step LoRA (high/low noise)
+- LightX2V 4step LoRA (high/low noise): Lightning V1 and Distill 1022
 - umt5_xxl_fp8 text encoder, wan 2.1 VAE
 
 ---
