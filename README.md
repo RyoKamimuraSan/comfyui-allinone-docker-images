@@ -197,7 +197,7 @@ Setting `CIVITAI_API_KEY` enables:
 | ComfyUI-Custom-Scripts | [pythongosssss/ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts) |
 | ComfyUI-WanVideoWrapper* | [kijai/ComfyUI-WanVideoWrapper](https://github.com/kijai/ComfyUI-WanVideoWrapper) |
 
-*ComfyUI-WanVideoWrapper is included in `comfyui-wan22-14b-fp8-paperspace-nb`, and `comfyui-wan22-smooth-mix-v2-paperspace-nb` images only.
+*ComfyUI-WanVideoWrapper is included in `comfyui-wan22-14b-fp8-paperspace-nb` and `comfyui-wan22-smooth-mix-v2-paperspace-nb` images only.
 
 ---
 
