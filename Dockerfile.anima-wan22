@@ -69,18 +69,12 @@ WORKDIR /app/custom_nodes
 
 # デフォルトのカスタムノードをクローン
 RUN git clone --depth 1 https://github.com/Comfy-Org/ComfyUI-Manager && \
-    git clone --depth 1 https://github.com/MoonGoblinDev/Civicomfy && \
     git clone --depth 1 https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite && \
-    git clone --depth 1 https://github.com/ltdrdata/ComfyUI-Impact-Pack && \
-    cd ComfyUI-Impact-Pack && git submodule update --init --depth 1 && cd .. && \
     git clone --depth 1 https://github.com/1038lab/ComfyUI-RMBG && \
     git clone --depth 1 https://github.com/rgthree/rgthree-comfy && \
     git clone --depth 1 https://github.com/kijai/ComfyUI-KJNodes && \
     git clone --depth 1 https://github.com/Fannovel16/ComfyUI-Frame-Interpolation && \
     git clone --depth 1 https://github.com/pythongosssss/ComfyUI-Custom-Scripts && \
-    git clone --depth 1 https://github.com/kijai/ComfyUI-WanVideoWrapper && \
-    git clone --depth 1 https://github.com/yolain/ComfyUI-Easy-Use && \
-    git clone --depth 1 https://github.com/melMass/comfy_mtb && \
     git clone --depth 1 https://github.com/yebisu0529-ship-it/ComfyUI-BEN3 && \
     rm -rf */.git
 
@@ -102,7 +96,6 @@ COPY scripts/download_model.sh /usr/local/bin/
 COPY scripts/download_models.sh /usr/local/bin/
 COPY scripts/install_custom_nodes.sh /usr/local/bin/
 COPY scripts/keepalive.py /usr/local/bin/
-COPY scripts/init-civicomfy-apikey.js /usr/local/bin/
 COPY scripts/start.sh /app/
 COPY scripts/start-paperspace.sh /app/
 

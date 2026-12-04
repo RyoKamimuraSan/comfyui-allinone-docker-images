@@ -141,6 +141,7 @@ For animating Anima images with Wan2.2 (A5000 24GB or larger recommended):
 - Wan2.2 i2v 14B fp8 (high/low noise)
 - LightX2V 4step LoRA (high/low noise): Lightning V1 and Distill 1022
 - umt5_xxl_fp8 text encoder, wan 2.1 VAE
+- Custom nodes: a lighter set without Civicomfy, Impact-Pack, WanVideoWrapper, Easy-Use and comfy_mtb (Wan runs on the core nodes)
 
 ---
 
@@ -197,7 +198,7 @@ Setting `CIVITAI_API_KEY` enables:
 | ComfyUI-WanVideoWrapper* | [kijai/ComfyUI-WanVideoWrapper](https://github.com/kijai/ComfyUI-WanVideoWrapper) |
 | ComfyUI-BEN3** | [yebisu0529-ship-it/ComfyUI-BEN3](https://github.com/yebisu0529-ship-it/ComfyUI-BEN3) |
 
-*ComfyUI-WanVideoWrapper is included in `comfyui-wan22-14b-fp8-paperspace-nb`, `comfyui-wan22-smooth-mix-v2-paperspace-nb` and `comfyui-anima-wan22-paperspace-nb` images only.
+*ComfyUI-WanVideoWrapper is included in `comfyui-wan22-14b-fp8-paperspace-nb` and `comfyui-wan22-smooth-mix-v2-paperspace-nb` images only.
 
 **ComfyUI-BEN3 (background removal) is included in `comfyui-anima-wan22-paperspace-nb` only. Weights are downloaded from Hugging Face on first use.
 
