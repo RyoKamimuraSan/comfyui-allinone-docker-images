@@ -105,7 +105,7 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 \
 | `ryokamimurasan/comfyui-wan22-14b-fp8-paperspace-nb` | Wan2.2 14B video generation | Wan2.2 Remix NSFW i2v 14b, wan 2.1 VAE, 4x-UltraSharp |
 | `ryokamimurasan/comfyui-qwen-image-edit-2511-paperspace-nb` | Image editing with Qwen | Qwen Image Edit fp8, 2dn_animeV3, qwen_2.5_vl_7b |
 | `ryokamimurasan/comfyui-wan22-smooth-mix-v2-paperspace-nb` | Wan2.2 smooth-mix video | smoothMixWan22 i2v models, LightX2V LoRA |
-| `ryokamimurasan/comfyui-anima-wan22-paperspace-nb` | Anima image → Wan2.2 video | Anima (aesthetic / turbo), Wan2.2 i2v 14B fp8, LightX2V 4step LoRA |
+| `ryokamimurasan/comfyui-anima-wan22-paperspace-nb` | Anima image → Wan2.2 video | Anima aesthetic + turbo LoRA, Wan2.2 i2v 14B fp8, LightX2V 4step LoRA |
 
 ### comfyui-wan22-14b-fp8-paperspace-nb (Default)
 
@@ -136,7 +136,7 @@ Optimized for smooth-mix video generation:
 ### comfyui-anima-wan22-paperspace-nb
 
 For animating Anima images with Wan2.2 (A5000 24GB or larger recommended):
-- Anima aesthetic v1.1 / turbo v1.2b (image generation)
+- Anima aesthetic v1.1 + Anima turbo LoRA v0.2 (image generation)
 - qwen_3_06b_base text encoder, qwen_image VAE
 - Wan2.2 i2v 14B fp8 (high/low noise)
 - LightX2V 4step LoRA (high/low noise): Lightning V1 and Distill 1022
