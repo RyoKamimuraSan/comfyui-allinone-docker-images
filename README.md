@@ -195,8 +195,11 @@ Setting `CIVITAI_API_KEY` enables:
 | ComfyUI-Frame-Interpolation | [Fannovel16/ComfyUI-Frame-Interpolation](https://github.com/Fannovel16/ComfyUI-Frame-Interpolation) |
 | ComfyUI-Custom-Scripts | [pythongosssss/ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts) |
 | ComfyUI-WanVideoWrapper* | [kijai/ComfyUI-WanVideoWrapper](https://github.com/kijai/ComfyUI-WanVideoWrapper) |
+| ComfyUI-BEN3** | [yebisu0529-ship-it/ComfyUI-BEN3](https://github.com/yebisu0529-ship-it/ComfyUI-BEN3) |
 
 *ComfyUI-WanVideoWrapper is included in `comfyui-wan22-14b-fp8-paperspace-nb`, `comfyui-wan22-smooth-mix-v2-paperspace-nb` and `comfyui-anima-wan22-paperspace-nb` images only.
+
+**ComfyUI-BEN3 (background removal) is included in `comfyui-anima-wan22-paperspace-nb` only. Weights are downloaded from Hugging Face on first use.
 
 ---
 

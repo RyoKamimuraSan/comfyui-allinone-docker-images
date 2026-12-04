@@ -81,6 +81,7 @@ RUN git clone --depth 1 https://github.com/Comfy-Org/ComfyUI-Manager && \
     git clone --depth 1 https://github.com/kijai/ComfyUI-WanVideoWrapper && \
     git clone --depth 1 https://github.com/yolain/ComfyUI-Easy-Use && \
     git clone --depth 1 https://github.com/melMass/comfy_mtb && \
+    git clone --depth 1 https://github.com/yebisu0529-ship-it/ComfyUI-BEN3 && \
     rm -rf */.git
 
 # カスタムノードの依存関係を一括インストール
