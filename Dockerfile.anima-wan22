@@ -76,6 +76,8 @@ RUN git clone --depth 1 https://github.com/Comfy-Org/ComfyUI-Manager && \
     git clone --depth 1 https://github.com/Fannovel16/ComfyUI-Frame-Interpolation && \
     git clone --depth 1 https://github.com/pythongosssss/ComfyUI-Custom-Scripts && \
     git clone --depth 1 https://github.com/yebisu0529-ship-it/ComfyUI-BEN3 && \
+    git clone --depth 1 https://github.com/AlekPet/ComfyUI_Custom_Nodes_AlekPet && \
+    rm -rf ComfyUI_Custom_Nodes_AlekPet/ArgosTranslateNode && \
     rm -rf */.git
 
 # カスタムノードの依存関係を一括インストール
@@ -85,6 +87,7 @@ RUN for dir in */; do \
         pip install -r "$dir/requirements.txt" || true; \
       fi; \
     done && \
+    pip install --no-cache-dir googletrans-py deep-translator && \
     find /opt/conda/lib/python*/site-packages -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 
 WORKDIR /app
