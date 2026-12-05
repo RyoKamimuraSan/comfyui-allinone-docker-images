@@ -7,6 +7,7 @@ on:
     paths:
       - 'Dockerfile.anima-wan22'
       - 'scripts/**'
+      - 'workflows/anima-wan22/**'
 
 env:
   IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/comfyui-anima-wan22-paperspace-nb

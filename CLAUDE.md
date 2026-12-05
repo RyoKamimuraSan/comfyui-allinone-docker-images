@@ -12,6 +12,7 @@ ComfyUI を Docker で簡単にデプロイするためのイメージ。Papersp
 ├── Dockerfile.qwen-image-edit-2511
 ├── Dockerfile.wan22-smooth-mix
 ├── Dockerfile.anima-wan22        # Anima 画像 + Wan2.2 I2V 動画
+├── workflows/anima-wan22/       # anima-wan22 に同梱するワークフロー (起動時に user/default/workflows へコピー)
 ├── scripts/
 │   ├── start.sh                  # ローカル Docker 用起動スクリプト
 │   ├── start-paperspace.sh       # Paperspace 用起動スクリプト

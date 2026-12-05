@@ -99,6 +99,9 @@ COPY scripts/keepalive.py /usr/local/bin/
 COPY scripts/start.sh /app/
 COPY scripts/start-paperspace.sh /app/
 
+# 同梱ワークフロー（起動時に workflows/anima-wan22/ へ配置。既存のファイルは上書きしない）
+COPY workflows/anima-wan22/ /app/default-workflows/anima-wan22/
+
 # supervisord設定ファイルをコピー
 COPY scripts/supervisord.conf /etc/supervisor/supervisord.conf
 COPY scripts/supervisord-paperspace.conf /etc/supervisor/supervisord-paperspace.conf

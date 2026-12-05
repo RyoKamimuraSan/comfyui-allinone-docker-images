@@ -142,6 +142,10 @@ For animating Anima images with Wan2.2 (A5000 24GB or larger recommended):
 - LightX2V 4step LoRA (high/low noise): Lightning V1 and Distill 1022
 - umt5_xxl_fp8 text encoder, wan 2.1 VAE
 - Custom nodes: a lighter set without Civicomfy, Impact-Pack, WanVideoWrapper, Easy-Use and comfy_mtb (Wan runs on the core nodes)
+- Bundled workflows, copied to `workflows/anima-wan22/` at startup (existing files with the same name are kept)
+  - `anima_t2i.json`: Anima aesthetic v1.1 (turbo LoRA included, bypassed)
+  - `wan22_i2v_H8L4.json`: Wan2.2 I2V, High 8 / Low 4 steps (saves mp4 and lossless mkv)
+  - `upscale_rife_4k.json`: RIFE x2 → 4x-UltraSharp → 2608x3840 → ProRes 422 HQ
 
 ---
 

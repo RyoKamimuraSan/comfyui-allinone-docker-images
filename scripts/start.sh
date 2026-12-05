@@ -46,6 +46,13 @@ else
     echo "[STORAGE] No external storage detected, using local directories"
 fi
 
+# 同梱ワークフローを配置（既存のファイルは上書きしない）
+if [ -d "/app/default-workflows" ]; then
+    mkdir -p /app/user/default/workflows
+    cp -rn /app/default-workflows/. /app/user/default/workflows/ || true
+    echo "[WORKFLOWS] Default workflows copied (existing files kept)"
+fi
+
 # 追加カスタムノードのインストール（EXTRA_CUSTOM_NODE_URLSがある場合のみ）
 echo ""
 echo "[2/4] Checking for extra custom nodes..."
