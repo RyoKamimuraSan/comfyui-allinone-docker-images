@@ -100,11 +100,13 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 \
 
 ## Available Images
 
+> **Archived:** qwen-image-edit-2511 and wan22-smooth-mix are moved to `archive/` and no longer built automatically (existing images on Docker Hub remain).
+
 | Image | Use Case | Default Models |
 |-------|----------|----------------|
 | `ryokamimurasan/comfyui-wan22-14b-fp8-paperspace-nb` | Wan2.2 14B video generation | Wan2.2 Remix NSFW i2v 14b, wan 2.1 VAE, 4x-UltraSharp |
-| `ryokamimurasan/comfyui-qwen-image-edit-2511-paperspace-nb` | Image editing with Qwen | Qwen Image Edit fp8, 2dn_animeV3, qwen_2.5_vl_7b |
-| `ryokamimurasan/comfyui-wan22-smooth-mix-v2-paperspace-nb` | Wan2.2 smooth-mix video | smoothMixWan22 i2v models, LightX2V LoRA |
+| `ryokamimurasan/comfyui-qwen-image-edit-2511-paperspace-nb` | Image editing with Qwen (archived) | Qwen Image Edit fp8, 2dn_animeV3, qwen_2.5_vl_7b |
+| `ryokamimurasan/comfyui-wan22-smooth-mix-v2-paperspace-nb` | Wan2.2 smooth-mix video (archived) | smoothMixWan22 i2v models, LightX2V LoRA |
 | `ryokamimurasan/comfyui-anima-wan22-paperspace-nb` | Anima image → Wan2.2 video | Anima aesthetic + turbo LoRA, Wan2.2 i2v 14B fp8, LightX2V 4step LoRA |
 
 ### comfyui-wan22-14b-fp8-paperspace-nb (Default)
@@ -214,11 +216,11 @@ Setting `CIVITAI_API_KEY` enables:
 # Main image
 docker build -t comfyui-allinone .
 
-# Qwen Image Edit image
-docker build -f Dockerfile.qwen-image-edit-2511 -t comfyui-qwen-image-edit-2511 .
+# Qwen Image Edit image (archived)
+docker build -f archive/Dockerfile.qwen-image-edit-2511 -t comfyui-qwen-image-edit-2511 .
 
-# Wan22 Smooth Mix image
-docker build -f Dockerfile.wan22-smooth-mix -t comfyui-wan22-smooth-mix .
+# Wan22 Smooth Mix image (archived)
+docker build -f archive/Dockerfile.wan22-smooth-mix -t comfyui-wan22-smooth-mix .
 
 # Anima + Wan22 image
 docker build -f Dockerfile.anima-wan22 -t comfyui-anima-wan22 .

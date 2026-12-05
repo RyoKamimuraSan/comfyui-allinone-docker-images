@@ -100,11 +100,13 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 \
 
 ## 利用可能なイメージ
 
+> **アーカイブ:** qwen-image-edit-2511 と wan22-smooth-mix は `archive/` に移し、自動ビルドを止めています（Docker Hub の既存イメージは残ります）。
+
 | イメージ | 用途 | デフォルトモデル |
 |----------|------|------------------|
 | `ryokamimurasan/comfyui-wan22-14b-fp8-paperspace-nb` | Wan2.2 14B 動画生成 | Wan2.2 Remix NSFW i2v 14b, wan 2.1 VAE, 4x-UltraSharp |
-| `ryokamimurasan/comfyui-qwen-image-edit-2511-paperspace-nb` | Qwen による画像編集 | Qwen Image Edit fp8, 2dn_animeV3, qwen_2.5_vl_7b |
-| `ryokamimurasan/comfyui-wan22-smooth-mix-v2-paperspace-nb` | Wan2.2 smooth-mix 動画 | smoothMixWan22 i2v モデル, LightX2V LoRA |
+| `ryokamimurasan/comfyui-qwen-image-edit-2511-paperspace-nb` | Qwen による画像編集（アーカイブ） | Qwen Image Edit fp8, 2dn_animeV3, qwen_2.5_vl_7b |
+| `ryokamimurasan/comfyui-wan22-smooth-mix-v2-paperspace-nb` | Wan2.2 smooth-mix 動画（アーカイブ） | smoothMixWan22 i2v モデル, LightX2V LoRA |
 | `ryokamimurasan/comfyui-anima-wan22-paperspace-nb` | Anima 画像 → Wan2.2 動画 | Anima (aesthetic / turbo), Wan2.2 i2v 14B fp8, LightX2V 4step LoRA |
 
 ### comfyui-wan22-14b-fp8-paperspace-nb（デフォルト）
@@ -200,7 +202,7 @@ docker run --gpus all -p 6006:6006 \
 | ComfyUI-Custom-Scripts | [pythongosssss/ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts) |
 | ComfyUI-WanVideoWrapper* | [kijai/ComfyUI-WanVideoWrapper](https://github.com/kijai/ComfyUI-WanVideoWrapper) |
 
-*ComfyUI-WanVideoWrapper は `comfyui-wan22-14b-fp8-paperspace-nb`・`comfyui-wan22-smooth-mix-v2-paperspace-nb`・`comfyui-anima-wan22-paperspace-nb` イメージにのみ含まれています。
+*ComfyUI-WanVideoWrapper は `comfyui-wan22-14b-fp8-paperspace-nb`・`comfyui-wan22-smooth-mix-v2-paperspace-nb`イメージにのみ含まれています。
 
 ---
 
@@ -210,11 +212,11 @@ docker run --gpus all -p 6006:6006 \
 # メインイメージ
 docker build -t comfyui-allinone .
 
-# Qwen Image Edit イメージ
-docker build -f Dockerfile.qwen-image-edit-2511 -t comfyui-qwen-image-edit-2511 .
+# Qwen Image Edit イメージ（アーカイブ）
+docker build -f archive/Dockerfile.qwen-image-edit-2511 -t comfyui-qwen-image-edit-2511 .
 
-# Wan22 Smooth Mix イメージ
-docker build -f Dockerfile.wan22-smooth-mix -t comfyui-wan22-smooth-mix .
+# Wan22 Smooth Mix イメージ（アーカイブ）
+docker build -f archive/Dockerfile.wan22-smooth-mix -t comfyui-wan22-smooth-mix .
 
 # Anima + Wan22 イメージ
 docker build -f Dockerfile.anima-wan22 -t comfyui-anima-wan22 .
