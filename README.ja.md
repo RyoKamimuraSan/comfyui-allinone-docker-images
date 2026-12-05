@@ -136,11 +136,15 @@ smooth-mix 動画生成に最適化：
 ### comfyui-anima-wan22-paperspace-nb
 
 Anima で描いた絵を Wan2.2 で動かす流れ向け（A5000 24GB 以上を推奨）：
-- Anima aesthetic v1.1 / turbo v1.2b（画像生成）
+- Anima aesthetic v1.1 + Anima turbo LoRA v0.2（画像生成）
 - qwen_3_06b_base テキストエンコーダー、qwen_image VAE
 - Wan2.2 i2v 14B fp8 (high/low noise)
 - LightX2V 4step LoRA (high/low noise)
 - umt5_xxl_fp8 テキストエンコーダー、wan 2.1 VAE
+- 同梱ワークフロー（起動時に `workflows/anima-wan22/` へ配置。同名のファイルがあれば上書きしない）
+  - `anima_t2i.json`: Anima aesthetic v1.1（turbo LoRA はバイパスで同梱）
+  - `wan22_i2v_H8L4.json`: Wan2.2 I2V、High 8 / Low 4 ステップ（mp4 と可逆 mkv を保存）
+  - `upscale_rife_4k.json`: RIFE x2 → 4x-UltraSharp → 2608x3840 → ProRes 422 HQ
 
 ---
 
