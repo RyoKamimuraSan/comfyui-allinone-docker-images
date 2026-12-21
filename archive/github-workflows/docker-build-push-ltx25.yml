@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - 'Dockerfile.ltx25'
+      - 'archive/Dockerfile.ltx25'
       - 'scripts/**'
       - 'custom-nodes/**'
       - 'workflows/common/**'
@@ -43,7 +43,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: Dockerfile.ltx25
+          file: archive/Dockerfile.ltx25
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

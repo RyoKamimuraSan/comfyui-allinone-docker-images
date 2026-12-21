@@ -100,7 +100,7 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 \
 
 ## Available Images
 
-> **Archived:** qwen-image-edit-2511 and wan22-smooth-mix are moved to `archive/` and no longer built automatically (existing images on Docker Hub remain).
+> **Archived:** qwen-image-edit-2511, wan22-smooth-mix and ltx25 are moved to `archive/` and no longer built automatically (existing images on Docker Hub remain).
 
 | Image | Use Case | Default Models |
 |-------|----------|----------------|
@@ -109,7 +109,6 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 \
 | `ryokamimurasan/comfyui-wan22-smooth-mix-v2-paperspace-nb` | Wan2.2 smooth-mix video (archived) | smoothMixWan22 i2v models, LightX2V LoRA |
 | `ryokamimurasan/comfyui-anima-wan22-paperspace-nb` | Anima image → Wan2.2 video | Anima aesthetic + turbo LoRA, Wan2.2 i2v 14B fp8, LightX2V 4step LoRA |
 | `ryokamimurasan/comfyui-minimax-h3-paperspace-nb` | Anima image → MiniMax H3 video (with audio) | MiniMax H3 FL2VA pruned int8, Qwen3-VL-32B int8, turbo 4step LoRA, Anima |
-| `ryokamimurasan/comfyui-ltx25-paperspace-nb` | Anima image → LTX 2.5 video (with audio) | LTX 2.5 22B distilled int8, Gemma4-12B int8, spatial upscaler x2, Anima |
 
 ### comfyui-wan22-14b-fp8-paperspace-nb (Default)
 
@@ -162,16 +161,6 @@ MiniMax H3 (first/last frame → video with audio) plus Anima for keyframes. A10
 - Source: [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3). MiniMax H3 runs on ComfyUI core nodes
 - Bundled workflows in `workflows/minimax-h3/`: `anima_t2i.json`, `upscale_rife_4k.json`
 
-### comfyui-ltx25-paperspace-nb
-
-LTX 2.5 (text/image → video with audio) plus Anima, the 40GB / 48GB setup:
-- Diffusion: `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot` (21.50GB)
-- Text encoder: `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot` (15.37GB)
-- VAE: `ltx-2.5-video-vae-bf16`, `ltx-2.5-audio-vae-bf16`, and the lighter `ltx-2.5-video-vae-conv-bf16` for decoding when VRAM runs out
-- Latent upscaler: `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0` (for two-stage pipelines; for best quality swap the transformer to `ltx-2.5-22b-dev-transformer-comfy-int8-convrot` via `DIFFUSION_MODEL_URLS`)
-- Anima aesthetic v1.1 + turbo LoRA, 4x-UltraSharp
-- **Requires `HF_TOKEN`**: [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) is gated. Accept the terms on Hugging Face and set a read token as `HF_TOKEN`
-- Custom node: ComfyUI-LTXVideo. Its LTX-2.5 example workflows are copied to `workflows/ltx25/examples/`
 
 ---
 
@@ -193,7 +182,7 @@ LTX 2.5 (text/image → video with audio) plus Anima, the 40GB / 48GB setup:
 | `DIFFUSION_MODEL_URLS` | Diffusion models | `filename::URL` |
 | `UNET_URLS` | UNet models | `filename::URL` |
 | `ULTRALYTICS_BBOX_URLS` | Ultralytics BBOX models | `filename::URL` |
-| `HF_TOKEN` | Hugging Face token for gated repos (LTX 2.5) | token string |
+| `HF_TOKEN` | Hugging Face token for gated repos | token string |
 | `LATENT_UPSCALE_URLS` | Latent upscale models | `filename::URL` |
 | `EXTRA_CUSTOM_NODE_URLS` | Additional custom nodes | Git URLs (space-separated) |
 
@@ -219,7 +208,7 @@ Setting `CIVITAI_API_KEY` enables:
 Custom node lists live in `custom-nodes/` and are installed at build time by `scripts/build_custom_nodes.sh` (one Git URL per line, `#` starts a comment).
 
 - `custom-nodes/common.txt`: shared by every active image
-- `custom-nodes/<image>.txt`: nodes specific to one image (`wan22-14b-fp8.txt`, `anima-wan22.txt`, `ltx25.txt`)
+- `custom-nodes/<image>.txt`: nodes specific to one image (`wan22-14b-fp8.txt`, `anima-wan22.txt`)
 
 To add a node to every image, add one line to `common.txt`. `torch` / `torchaudio` / `torchvision` / `pathlib` in a node's `requirements.txt` are skipped so the base image's CUDA build is kept.
 
@@ -240,7 +229,6 @@ System `ffmpeg` and Noto CJK fonts are installed in every active image.
 | `comfyui-wan22-14b-fp8-paperspace-nb` | ComfyUI-WanVideoWrapper, Civicomfy, ComfyUI-Impact-Pack, ComfyUI-Easy-Use, comfy_mtb |
 | `comfyui-anima-wan22-paperspace-nb` | ComfyUI_Custom_Nodes_AlekPet (ArgosTranslateNode removed; Google Translate uses the unofficial `googletrans`, no API key) |
 | `comfyui-minimax-h3-paperspace-nb` | none (common only; MiniMax H3 uses core nodes) |
-| `comfyui-ltx25-paperspace-nb` | ComfyUI-LTXVideo |
 
 BEN3 / RMBG weights are downloaded from Hugging Face on first use. Archived images keep their own node lists in their Dockerfiles.
 
@@ -264,8 +252,6 @@ docker build -f Dockerfile.anima-wan22 -t comfyui-anima-wan22 .
 # MiniMax H3 image
 docker build -f Dockerfile.minimax-h3 -t comfyui-minimax-h3 .
 
-# LTX 2.5 image
-docker build -f Dockerfile.ltx25 -t comfyui-ltx25 .
 ```
 
 ---

@@ -11,9 +11,8 @@ ComfyUI を Docker で簡単にデプロイするためのイメージ。Papersp
 ├── Dockerfile                    # メイン (wan2.2-14b-fp8)
 ├── Dockerfile.anima-wan22        # Anima 画像 + Wan2.2 I2V 動画
 ├── Dockerfile.minimax-h3         # Anima 画像 + MiniMax H3 動画
-├── Dockerfile.ltx25              # Anima 画像 + LTX 2.5 動画 (HF_TOKEN が要る)
 ├── custom-nodes/                 # カスタムノードの一覧 (common.txt は全イメージ共通、<イメージ名>.txt は特有)
-├── archive/                     # ビルドしない旧イメージ (qwen-image-edit-2511, wan22-smooth-mix と その CI)
+├── archive/                     # ビルドしない旧イメージ (qwen-image-edit-2511, wan22-smooth-mix, ltx25 と その CI)
 ├── workflows/common/            # 全イメージに同梱するワークフロー (anima_t2i・upscale_rife_4k)
 ├── workflows/anima-wan22/       # anima-wan22 に同梱するワークフロー (起動時に user/default/workflows へコピー)
 ├── scripts/
@@ -93,6 +92,6 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 comfyui-allinone /app/start-pape
 | VAE_URLS | VAE URL |
 | LORA_URLS | LoRA URL |
 | EXTRA_CUSTOM_NODE_URLS | 追加カスタムノード Git URL |
-| HF_TOKEN | Hugging Face のゲート付きリポジトリ（LTX 2.5）からのダウンロード認証 |
+| HF_TOKEN | Hugging Face のゲート付きリポジトリからのダウンロード認証 |
 | LATENT_UPSCALE_URLS | 潜在アップスケーラー URL |
 | COMFYUI_EXTRA_ARGS | ComfyUI 追加起動オプション (例: `--fp8_e4m3fn-unet --fp8_e4m3fn-text-enc`) |
