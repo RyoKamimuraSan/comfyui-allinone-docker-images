@@ -100,7 +100,7 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 \
 
 ## 利用可能なイメージ
 
-> **アーカイブ:** qwen-image-edit-2511 と wan22-smooth-mix は `archive/` に移し、自動ビルドを止めています（Docker Hub の既存イメージは残ります）。
+> **アーカイブ:** qwen-image-edit-2511・wan22-smooth-mix・ltx25 は `archive/` に移し、自動ビルドを止めています（Docker Hub の既存イメージは残ります）。
 
 | イメージ | 用途 | デフォルトモデル |
 |----------|------|------------------|
@@ -109,7 +109,6 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 \
 | `ryokamimurasan/comfyui-wan22-smooth-mix-v2-paperspace-nb` | Wan2.2 smooth-mix 動画（アーカイブ） | smoothMixWan22 i2v モデル, LightX2V LoRA |
 | `ryokamimurasan/comfyui-anima-wan22-paperspace-nb` | Anima 画像 → Wan2.2 動画 | Anima (aesthetic / turbo), Wan2.2 i2v 14B fp8, LightX2V 4step LoRA |
 | `ryokamimurasan/comfyui-minimax-h3-paperspace-nb` | Anima 画像 → MiniMax H3 動画（音付き） | MiniMax H3 FL2VA pruned int8, Qwen3-VL-32B int8, turbo 4step LoRA, Anima |
-| `ryokamimurasan/comfyui-ltx25-paperspace-nb` | Anima 画像 → LTX 2.5 動画（音付き） | LTX 2.5 22B distilled int8, Gemma4-12B int8, 空間アップスケーラー x2, Anima |
 
 ### comfyui-wan22-14b-fp8-paperspace-nb（デフォルト）
 
@@ -161,16 +160,6 @@ MiniMax H3（最初と最後の絵 → 音付き動画）と、キーフレー�
 - 取得元：[Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3)。MiniMax H3 は ComfyUI 本体のノードで動く
 - 同梱ワークフロー（`workflows/minimax-h3/`）：`anima_t2i.json`、`upscale_rife_4k.json`
 
-### comfyui-ltx25-paperspace-nb
-
-LTX 2.5（文字・画像 → 音付き動画）と Anima。40GB / 48GB 向けの構成：
-- 拡散モデル：`ltx-2.5-22b-distilled-transformer-comfy-int8-convrot`（21.50GB）
-- テキストエンコーダー：`gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot`（15.37GB）
-- VAE：`ltx-2.5-video-vae-bf16`、`ltx-2.5-audio-vae-bf16`、デコードで VRAM が足りないとき用の軽量版 `ltx-2.5-video-vae-conv-bf16`
-- 潜在アップスケーラー：`ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0`（2段階パイプライン用。品質を上げるときは `DIFFUSION_MODEL_URLS` で本体を `ltx-2.5-22b-dev-transformer-comfy-int8-convrot` に替える）
-- Anima aesthetic v1.1 + turbo LoRA、4x-UltraSharp
-- **`HF_TOKEN` が必要**：[Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) はゲート付き。Hugging Face で規約に同意し、読み取りトークンを `HF_TOKEN` に入れる
-- カスタムノード：ComfyUI-LTXVideo。LTX-2.5 の例のワークフローを `workflows/ltx25/examples/` に配置
 
 ```
 
@@ -187,7 +176,7 @@ LTX 2.5（文字・画像 → 音付き動画）と Anima。40GB / 48GB 向け�
 カスタムノードの一覧は `custom-nodes/` に置き、ビルド時に `scripts/build_custom_nodes.sh` で入れます（1行に Git の URL を1つ。`#` から後はコメント）。
 
 - `custom-nodes/common.txt`：動いている全イメージ共通
-- `custom-nodes/<イメージ名>.txt`：1つのイメージに特有のノード（`wan22-14b-fp8.txt`・`anima-wan22.txt`・`ltx25.txt`）
+- `custom-nodes/<イメージ名>.txt`：1つのイメージに特有のノード（`wan22-14b-fp8.txt`・`anima-wan22.txt`）
 
 全イメージに足すときは `common.txt` に1行足すだけ。ノードの `requirements.txt` にある `torch`・`torchaudio`・`torchvision`・`pathlib` は、ベースイメージの CUDA 版を崩さないよう飛ばします。
 
@@ -208,7 +197,6 @@ LTX 2.5（文字・画像 → 音付き動画）と Anima。40GB / 48GB 向け�
 | `comfyui-wan22-14b-fp8-paperspace-nb` | ComfyUI-WanVideoWrapper, Civicomfy, ComfyUI-Impact-Pack, ComfyUI-Easy-Use, comfy_mtb |
 | `comfyui-anima-wan22-paperspace-nb` | ComfyUI_Custom_Nodes_AlekPet（ArgosTranslateNode は外す。Google 翻訳は非公式の `googletrans` で API キー不要） |
 | `comfyui-minimax-h3-paperspace-nb` | なし（共通のみ。MiniMax H3 は本体のノード） |
-| `comfyui-ltx25-paperspace-nb` | ComfyUI-LTXVideo |
 
 BEN3・RMBG の重みは初回使用時に Hugging Face から取得します。アーカイブのイメージは、各 Dockerfile にノードの一覧を持ったままです。
 
@@ -232,8 +220,6 @@ docker build -f Dockerfile.anima-wan22 -t comfyui-anima-wan22 .
 # MiniMax H3 イメージ
 docker build -f Dockerfile.minimax-h3 -t comfyui-minimax-h3 .
 
-# LTX 2.5 イメージ
-docker build -f Dockerfile.ltx25 -t comfyui-ltx25 .
 ```
 
 ---

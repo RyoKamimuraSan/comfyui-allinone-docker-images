@@ -1,6 +1,7 @@
 # ============================================
 # ComfyUI All-in-One Docker Image
-# ltx25 版（画像: Anima / 動画: LTX 2.5）
+# ltx25 版（画像: Anima / 動画: LTX 2.5）※アーカイブ。自動ビルドしない
+# ビルド: docker build -f archive/Dockerfile.ltx25 -t comfyui-ltx25 .
 # モデルは起動時にダウンロード、カスタムノードはビルド時にインストール
 # ============================================
 
@@ -73,6 +74,7 @@ WORKDIR /app/custom_nodes
 # カスタムノードの一覧（共通: custom-nodes/common.txt、イメージに特有: custom-nodes/<イメージ名>.txt）
 COPY custom-nodes/ /tmp/custom-nodes/
 COPY scripts/build_custom_nodes.sh /usr/local/bin/
+COPY archive/ltx25.custom-nodes.txt /tmp/custom-nodes/ltx25.txt
 RUN bash /usr/local/bin/build_custom_nodes.sh /tmp/custom-nodes/common.txt /tmp/custom-nodes/ltx25.txt
 
 WORKDIR /app
