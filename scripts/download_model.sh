@@ -30,6 +30,12 @@ if [[ "$url" == *"civitai.com"* ]]; then
     fi
 fi
 
+# Hugging Face のゲート付きリポジトリ（Lightricks/LTX-2.5 など）用のトークン
+hf_header=()
+if [[ "$url" == *"huggingface.co"* ]] && [ -n "$HF_TOKEN" ]; then
+    hf_header=(--header="Authorization: Bearer ${HF_TOKEN}")
+fi
+
 # 既にダウンロード済みならスキップ
 if [ -f "$filepath" ]; then
     echo "[SKIP] Already exists: $filename"
@@ -42,6 +48,7 @@ if aria2c -x16 -s16 -k1M \
     --timeout=600 \
     --max-tries=3 \
     --retry-wait=10 \
+    "${hf_header[@]}" \
     -d "$outdir" -o "$filename" "$url"; then
     echo "[OK] Downloaded: $filename"
 else

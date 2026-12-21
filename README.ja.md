@@ -108,6 +108,8 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 \
 | `ryokamimurasan/comfyui-qwen-image-edit-2511-paperspace-nb` | Qwen による画像編集（アーカイブ） | Qwen Image Edit fp8, 2dn_animeV3, qwen_2.5_vl_7b |
 | `ryokamimurasan/comfyui-wan22-smooth-mix-v2-paperspace-nb` | Wan2.2 smooth-mix 動画（アーカイブ） | smoothMixWan22 i2v モデル, LightX2V LoRA |
 | `ryokamimurasan/comfyui-anima-wan22-paperspace-nb` | Anima 画像 → Wan2.2 動画 | Anima (aesthetic / turbo), Wan2.2 i2v 14B fp8, LightX2V 4step LoRA |
+| `ryokamimurasan/comfyui-minimax-h3-paperspace-nb` | Anima 画像 → MiniMax H3 動画（音付き） | MiniMax H3 FL2VA pruned int8, Qwen3-VL-32B int8, turbo 4step LoRA, Anima |
+| `ryokamimurasan/comfyui-ltx25-paperspace-nb` | Anima 画像 → LTX 2.5 動画（音付き） | LTX 2.5 22B distilled int8, Gemma4-12B int8, 空間アップスケーラー x2, Anima |
 
 ### comfyui-wan22-14b-fp8-paperspace-nb（デフォルト）
 
@@ -148,35 +150,28 @@ Anima で描いた絵を Wan2.2 で動かす流れ向け（A5000 24GB 以上を�
   - `wan22_i2v_H8L4.json`: Wan2.2 I2V、High 8 / Low 4 ステップ（mp4 と可逆 mkv を保存）
   - `upscale_rife_4k.json`: RIFE x2 → 4x-UltraSharp → 2608x3840 → ProRes 422 HQ
 
----
+### comfyui-minimax-h3-paperspace-nb
 
-## 設定
+MiniMax H3（最初と最後の絵 → 音付き動画）と、キーフレーム用の Anima。A100 80GB を推奨（モデルは合計約 55GB。48GB の GPU では ComfyUI が逃がしながら動かす）：
+- 拡散モデル：`minimax_h3_fl2va_pruned_int8_convrot`（20.97GB）。int8_convrot が動かないときは `DIFFUSION_MODEL_URLS` で `minimax_h3_fl2va_pruned_fp8_scaled` に替える
+- テキストエンコーダー：`qwen3vl_32b_minimax_h3_int8_convrot`（27.1GB）
+- VAE：`minimax_h3_video_vae_int8_convrot`、`minimax_h3_audio_vae_fp32`
+- 高速化 LoRA：`minimax_h3_fl2v_turbo_4step_v1.0_768p`
+- Anima aesthetic v1.1 + turbo LoRA、4x-UltraSharp
+- 取得元：[Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3)。MiniMax H3 は ComfyUI 本体のノードで動く
+- 同梱ワークフロー（`workflows/minimax-h3/`）：`anima_t2i.json`、`upscale_rife_4k.json`
 
-### 環境変数
+### comfyui-ltx25-paperspace-nb
 
-| 変数 | 説明 | 形式 |
-|------|------|------|
-| `CIVITAI_API_KEY` | Civitai API キー（モデルダウンロードと Civicomfy 用） | API キー文字列 |
-| `CHECKPOINT_URLS` | チェックポイントモデル | `ファイル名::URL`（スペース区切り） |
-| `VAE_URLS` | VAE モデル | `ファイル名::URL` |
-| `LORA_URLS` | LoRA モデル | `ファイル名::URL` |
-| `CONTROLNET_URLS` | ControlNet モデル | `ファイル名::URL` |
-| `UPSCALE_URLS` | アップスケールモデル | `ファイル名::URL` |
-| `CLIP_URLS` | CLIP モデル | `ファイル名::URL` |
-| `CLIP_VISION_URLS` | CLIP Vision モデル | `ファイル名::URL` |
-| `TEXT_ENCODER_URLS` | テキストエンコーダー | `ファイル名::URL` |
-| `DIFFUSION_MODEL_URLS` | Diffusion モデル | `ファイル名::URL` |
-| `UNET_URLS` | UNet モデル | `ファイル名::URL` |
-| `ULTRALYTICS_BBOX_URLS` | Ultralytics BBOX モデル | `ファイル名::URL` |
-| `EXTRA_CUSTOM_NODE_URLS` | 追加カスタムノード | Git URL（スペース区切り） |
+LTX 2.5（文字・画像 → 音付き動画）と Anima。40GB / 48GB 向けの構成：
+- 拡散モデル：`ltx-2.5-22b-distilled-transformer-comfy-int8-convrot`（21.50GB）
+- テキストエンコーダー：`gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot`（15.37GB）
+- VAE：`ltx-2.5-video-vae-bf16`、`ltx-2.5-audio-vae-bf16`、デコードで VRAM が足りないとき用の軽量版 `ltx-2.5-video-vae-conv-bf16`
+- 潜在アップスケーラー：`ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0`（2段階パイプライン用。品質を上げるときは `DIFFUSION_MODEL_URLS` で本体を `ltx-2.5-22b-dev-transformer-comfy-int8-convrot` に替える）
+- Anima aesthetic v1.1 + turbo LoRA、4x-UltraSharp
+- **`HF_TOKEN` が必要**：[Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) はゲート付き。Hugging Face で規約に同意し、読み取りトークンを `HF_TOKEN` に入れる
+- カスタムノード：ComfyUI-LTXVideo。LTX-2.5 の例のワークフローを `workflows/ltx25/examples/` に配置
 
-### 使用例
-
-```bash
-docker run --gpus all -p 6006:6006 \
-  -e CIVITAI_API_KEY=your_api_key \
-  -e LORA_URLS="style.safetensors::https://example.com/style.safetensors" \
-  ryokamimurasan/comfyui-wan22-14b-fp8-paperspace-nb
 ```
 
 ### Civitai API キー
@@ -189,20 +184,33 @@ docker run --gpus all -p 6006:6006 \
 
 ## プリインストール済みカスタムノード
 
-| ノード | リポジトリ |
-|--------|------------|
-| ComfyUI-Manager | [ltdrdata/ComfyUI-Manager](https://github.com/ltdrdata/ComfyUI-Manager) |
-| Civicomfy | [Civitai/civitai_comfy_nodes](https://github.com/Civitai/civitai_comfy_nodes) |
-| ComfyUI-VideoHelperSuite | [Kosinkadink/ComfyUI-VideoHelperSuite](https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite) |
-| ComfyUI-Impact-Pack | [ltdrdata/ComfyUI-Impact-Pack](https://github.com/ltdrdata/ComfyUI-Impact-Pack) |
-| ComfyUI-RMBG | [ssitu/ComfyUI-RMBG](https://github.com/ssitu/ComfyUI-RMBG) |
-| rgthree-comfy | [rgthree/rgthree-comfy](https://github.com/rgthree/rgthree-comfy) |
-| ComfyUI-KJNodes | [kijai/ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) |
-| ComfyUI-Frame-Interpolation | [Fannovel16/ComfyUI-Frame-Interpolation](https://github.com/Fannovel16/ComfyUI-Frame-Interpolation) |
-| ComfyUI-Custom-Scripts | [pythongosssss/ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts) |
-| ComfyUI-WanVideoWrapper* | [kijai/ComfyUI-WanVideoWrapper](https://github.com/kijai/ComfyUI-WanVideoWrapper) |
+カスタムノードの一覧は `custom-nodes/` に置き、ビルド時に `scripts/build_custom_nodes.sh` で入れます（1行に Git の URL を1つ。`#` から後はコメント）。
 
-*ComfyUI-WanVideoWrapper は `comfyui-wan22-14b-fp8-paperspace-nb`・`comfyui-wan22-smooth-mix-v2-paperspace-nb`イメージにのみ含まれています。
+- `custom-nodes/common.txt`：動いている全イメージ共通
+- `custom-nodes/<イメージ名>.txt`：1つのイメージに特有のノード（`wan22-14b-fp8.txt`・`anima-wan22.txt`・`ltx25.txt`）
+
+全イメージに足すときは `common.txt` に1行足すだけ。ノードの `requirements.txt` にある `torch`・`torchaudio`・`torchvision`・`pathlib` は、ベースイメージの CUDA 版を崩さないよう飛ばします。
+
+### 共通（動いている全イメージ）
+
+| まとまり | ノード |
+|----------|--------|
+| 土台 | ComfyUI-Manager, ComfyUI-VideoHelperSuite, rgthree-comfy, ComfyUI-KJNodes, ComfyUI-Custom-Scripts, ComfyUI-Frame-Interpolation |
+| 切り抜き | ComfyUI-BEN3（動画の標準）, ComfyUI-RMBG（BiRefNet など） |
+| 編集 | ComfyUI-FFmpeg（MoonHugo）, ComfyUI-Sequencer, comfyui_MediaForge, ComfyUI-Darkroom, ComfyUI-AudioBatch |
+
+システムの `ffmpeg` と Noto CJK フォントも全イメージに入れてあります。
+
+### イメージに特有
+
+| イメージ | ノード |
+|----------|--------|
+| `comfyui-wan22-14b-fp8-paperspace-nb` | ComfyUI-WanVideoWrapper, Civicomfy, ComfyUI-Impact-Pack, ComfyUI-Easy-Use, comfy_mtb |
+| `comfyui-anima-wan22-paperspace-nb` | ComfyUI_Custom_Nodes_AlekPet（ArgosTranslateNode は外す。Google 翻訳は非公式の `googletrans` で API キー不要） |
+| `comfyui-minimax-h3-paperspace-nb` | なし（共通のみ。MiniMax H3 は本体のノード） |
+| `comfyui-ltx25-paperspace-nb` | ComfyUI-LTXVideo |
+
+BEN3・RMBG の重みは初回使用時に Hugging Face から取得します。アーカイブのイメージは、各 Dockerfile にノードの一覧を持ったままです。
 
 ---
 
@@ -220,6 +228,12 @@ docker build -f archive/Dockerfile.wan22-smooth-mix -t comfyui-wan22-smooth-mix 
 
 # Anima + Wan22 イメージ
 docker build -f Dockerfile.anima-wan22 -t comfyui-anima-wan22 .
+
+# MiniMax H3 イメージ
+docker build -f Dockerfile.minimax-h3 -t comfyui-minimax-h3 .
+
+# LTX 2.5 イメージ
+docker build -f Dockerfile.ltx25 -t comfyui-ltx25 .
 ```
 
 ---

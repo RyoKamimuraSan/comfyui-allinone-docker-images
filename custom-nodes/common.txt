@@ -1,0 +1,21 @@
+# 全イメージ共通のカスタムノード（1行に Git の URL を1つ。# から後はコメント）
+# モデルに特有のノードは custom-nodes/<イメージ名>.txt に書く
+
+# --- 土台 ---
+https://github.com/Comfy-Org/ComfyUI-Manager             # ノードの管理
+https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite  # 動画の読み書き（ProRes・FFV1 出力）
+https://github.com/rgthree/rgthree-comfy                 # 配線・グループの操作
+https://github.com/kijai/ComfyUI-KJNodes                 # 汎用のユーティリティ
+https://github.com/pythongosssss/ComfyUI-Custom-Scripts  # UI の補助
+https://github.com/Fannovel16/ComfyUI-Frame-Interpolation  # RIFE 補間
+
+# --- 切り抜き ---
+https://github.com/yebisu0529-ship-it/ComfyUI-BEN3       # 動画の切り抜きの標準
+https://github.com/1038lab/ComfyUI-RMBG                  # BiRefNet など
+
+# --- 編集 ---
+https://github.com/MoonHugo/ComfyUI-FFmpeg               # 切り出し・連結・トランジション・PiP・透かし
+https://github.com/Force01/ComfyUI-Sequencer             # 連結・トランジション（cut は無劣化）
+https://github.com/leon80148/comfyui_MediaForge          # 字幕・重ね・音のミックス・タイムライン
+https://github.com/jeremieLouvaert/ComfyUI-Darkroom      # 色・LUT・フィルム粒子
+https://github.com/set-soft/ComfyUI-AudioBatch           # 音の切り出し・結合

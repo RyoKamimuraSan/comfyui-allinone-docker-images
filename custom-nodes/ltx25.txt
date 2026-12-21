@@ -1,0 +1,2 @@
+# Dockerfile.ltx25 に特有のカスタムノード
+https://github.com/Lightricks/ComfyUI-LTXVideo  # LTX-2.5 の公式ノード（例のワークフローは Dockerfile で同梱する）
