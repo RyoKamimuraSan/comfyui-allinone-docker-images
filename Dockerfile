@@ -26,6 +26,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsm6 \
     libxext6 \
     libxrender1 \
+    ffmpeg \
+    fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
 # ============================================
@@ -65,30 +67,10 @@ RUN mkdir -p \
 # ============================================
 WORKDIR /app/custom_nodes
 
-# デフォルトのカスタムノードをクローン
-RUN git clone --depth 1 https://github.com/Comfy-Org/ComfyUI-Manager && \
-    git clone --depth 1 https://github.com/MoonGoblinDev/Civicomfy && \
-    git clone --depth 1 https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite && \
-    git clone --depth 1 https://github.com/ltdrdata/ComfyUI-Impact-Pack && \
-    cd ComfyUI-Impact-Pack && git submodule update --init --depth 1 && cd .. && \
-    git clone --depth 1 https://github.com/1038lab/ComfyUI-RMBG && \
-    git clone --depth 1 https://github.com/rgthree/rgthree-comfy && \
-    git clone --depth 1 https://github.com/kijai/ComfyUI-KJNodes && \
-    git clone --depth 1 https://github.com/Fannovel16/ComfyUI-Frame-Interpolation && \
-    git clone --depth 1 https://github.com/pythongosssss/ComfyUI-Custom-Scripts && \
-    git clone --depth 1 https://github.com/kijai/ComfyUI-WanVideoWrapper && \
-    git clone --depth 1 https://github.com/yolain/ComfyUI-Easy-Use && \
-    git clone --depth 1 https://github.com/melMass/comfy_mtb && \
-    rm -rf */.git
-
-# カスタムノードの依存関係を一括インストール
-RUN for dir in */; do \
-      if [ -f "$dir/requirements.txt" ]; then \
-        echo "Installing requirements for $dir" && \
-        pip install -r "$dir/requirements.txt" || true; \
-      fi; \
-    done && \
-    find /opt/conda/lib/python*/site-packages -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+# カスタムノードの一覧（共通: custom-nodes/common.txt、イメージに特有: custom-nodes/<イメージ名>.txt）
+COPY custom-nodes/ /tmp/custom-nodes/
+COPY scripts/build_custom_nodes.sh /usr/local/bin/
+RUN bash /usr/local/bin/build_custom_nodes.sh /tmp/custom-nodes/common.txt /tmp/custom-nodes/wan22-14b-fp8.txt
 
 WORKDIR /app
 

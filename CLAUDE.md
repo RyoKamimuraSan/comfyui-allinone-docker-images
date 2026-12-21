@@ -10,7 +10,11 @@ ComfyUI を Docker で簡単にデプロイするためのイメージ。Papersp
 /
 ├── Dockerfile                    # メイン (wan2.2-14b-fp8)
 ├── Dockerfile.anima-wan22        # Anima 画像 + Wan2.2 I2V 動画
+├── Dockerfile.minimax-h3         # Anima 画像 + MiniMax H3 動画
+├── Dockerfile.ltx25              # Anima 画像 + LTX 2.5 動画 (HF_TOKEN が要る)
+├── custom-nodes/                 # カスタムノードの一覧 (common.txt は全イメージ共通、<イメージ名>.txt は特有)
 ├── archive/                     # ビルドしない旧イメージ (qwen-image-edit-2511, wan22-smooth-mix と その CI)
+├── workflows/common/            # 全イメージに同梱するワークフロー (anima_t2i・upscale_rife_4k)
 ├── workflows/anima-wan22/       # anima-wan22 に同梱するワークフロー (起動時に user/default/workflows へコピー)
 ├── scripts/
 │   ├── start.sh                  # ローカル Docker 用起動スクリプト
@@ -19,7 +23,8 @@ ComfyUI を Docker で簡単にデプロイするためのイメージ。Papersp
 │   ├── supervisord-paperspace.conf # Paperspace用 (ComfyUI + JupyterLab)
 │   ├── download_model.sh         # 単一モデルダウンロード
 │   ├── download_models.sh        # 複数モデルダウンロード (バックグラウンド)
-│   └── install_custom_nodes.sh   # カスタムノードインストール
+│   ├── build_custom_nodes.sh     # ビルド時に custom-nodes/*.txt のノードを入れる
+│   └── install_custom_nodes.sh   # 起動時に EXTRA_CUSTOM_NODE_URLS のノードを入れる
 └── README.md
 ```
 
@@ -76,11 +81,8 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 comfyui-allinone /app/start-pape
 
 ## カスタムノード
 
-Impact-Pack は submodule を含むため、Dockerfile で明示的に初期化:
-```dockerfile
-git clone --depth 1 https://github.com/ltdrdata/ComfyUI-Impact-Pack && \
-cd ComfyUI-Impact-Pack && git submodule update --init --depth 1 && cd ..
-```
+一覧は `custom-nodes/` に置く。モデルに特有でないノードは `common.txt` に足し、全イメージで揃える。1つのイメージに特有の物だけ `<イメージ名>.txt` に書く。
+`scripts/build_custom_nodes.sh` が clone・submodule（Impact-Pack など）・requirements を処理する（torch 系と pathlib は飛ばす）。
 
 ## 環境変数
 
@@ -91,4 +93,6 @@ cd ComfyUI-Impact-Pack && git submodule update --init --depth 1 && cd ..
 | VAE_URLS | VAE URL |
 | LORA_URLS | LoRA URL |
 | EXTRA_CUSTOM_NODE_URLS | 追加カスタムノード Git URL |
+| HF_TOKEN | Hugging Face のゲート付きリポジトリ（LTX 2.5）からのダウンロード認証 |
+| LATENT_UPSCALE_URLS | 潜在アップスケーラー URL |
 | COMFYUI_EXTRA_ARGS | ComfyUI 追加起動オプション (例: `--fp8_e4m3fn-unet --fp8_e4m3fn-text-enc`) |

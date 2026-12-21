@@ -1,0 +1,6 @@
+# Dockerfile（wan22-14b-fp8）に特有のカスタムノード
+https://github.com/kijai/ComfyUI-WanVideoWrapper  # Wan を kijai 方式で使う
+https://github.com/MoonGoblinDev/Civicomfy         # Civitai からモデルを取る
+https://github.com/ltdrdata/ComfyUI-Impact-Pack    # 顔の修正・検出（submodule は自動で取る）
+https://github.com/yolain/ComfyUI-Easy-Use
+https://github.com/melMass/comfy_mtb

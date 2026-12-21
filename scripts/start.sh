@@ -89,6 +89,7 @@ echo "[3/4] Downloading models..."
 /usr/local/bin/download_models.sh /app/models/text_encoders "$TEXT_ENCODER_URLS"
 /usr/local/bin/download_models.sh /app/models/diffusion_models "$DIFFUSION_MODEL_URLS"
 /usr/local/bin/download_models.sh /app/models/ultralytics/bbox "$ULTRALYTICS_BBOX_URLS"
+/usr/local/bin/download_models.sh /app/models/latent_upscale_models "$LATENT_UPSCALE_URLS"
 
 # サービス起動
 echo ""

@@ -1,0 +1,2 @@
+# Dockerfile.anima-wan22 に特有のカスタムノード
+https://github.com/AlekPet/ComfyUI_Custom_Nodes_AlekPet  # プロンプトの翻訳など（ArgosTranslateNode は Dockerfile で外す）
