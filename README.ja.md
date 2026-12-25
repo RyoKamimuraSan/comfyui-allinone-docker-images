@@ -54,6 +54,34 @@ Paperspace モードでは自動的に有効化されます。15分ごとにビ�
 
 ---
 
+## Google Colab
+
+| ノートブック | モデル | 目安の GPU |
+|---|---|---|
+| [wan22.ipynb](https://colab.research.google.com/github/RyoKamimuraSan/comfyui-allinone-docker-images/blob/main/colab/wan22.ipynb) | Wan 2.2 I2V（約39GB） | G4、次に A100 |
+| [minimax_h3.ipynb](https://colab.research.google.com/github/RyoKamimuraSan/comfyui-allinone-docker-images/blob/main/colab/minimax_h3.ipynb) | MiniMax H3（約54GB） | G4、次に A100 |
+
+GPU を選んで「すべてのセルを実行」すると、鍵つきの Cloudflare トンネルの URL が出ます。出力とワークフローは Google ドライブに残ります。保存先は Colab のシークレット `COMFY_DRIVE_FOLDER`（マイドライブの中のパス。無ければ `ComfyUI`）で変えられます。
+Colab の無料枠では Web UI を主に使うことが認められていないため、有料のコンピューティング ユニットが必要です。
+
+### クラウドの Claude などから起動・切断する
+
+`colab/remote.py`（公式の [google-colab-cli](https://github.com/googlecolab/google-colab-cli) を使う。Linux / macOS）で、ブラウザを開かずに起動・切断できます。
+
+1. 最初の1回だけ、[auth_setup.ipynb](https://colab.research.google.com/github/RyoKamimuraSan/comfyui-allinone-docker-images/blob/main/colab/auth_setup.ipynb) で認証を作り、環境変数 `COLAB_REFRESH_TOKEN` に登録します。許可するのは Colab の操作とメールアドレスの確認だけです
+2. 起動・生成・切断
+
+```bash
+uv run colab/remote.py start wan22        # G4、空きが無ければ A100。接続先を ~/.config/comfy-colab/connection.json に書く
+python colab/client.py ~/.config/comfy-colab/connection.json run workflow_api.json --image in.png --out outputs
+uv run colab/remote.py status             # 動いているランタイムとユニットの残高
+uv run colab/remote.py stop
+```
+
+この使い方では Google ドライブに繋がないので、生成物は `--out` で受け取ります。切断すると、受け取っていない物は消えます。
+
+---
+
 ## RunPod
 
 RunPod での動作を確認済み。`/workspace` でストレージが永続化され、Paperspace と同様の機能が使えます。
