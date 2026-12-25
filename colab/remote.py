@@ -75,7 +75,7 @@ def environment():
 def colab(*args, check=True):
     result = subprocess.run(command(*args), env=environment(), stdin=subprocess.DEVNULL, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if "To authorize colab-cli" in result.stderr:
+    if check and "To authorize colab-cli" in result.stderr:
         sys.exit("Google の認証が使えません（取り消しか期限切れ）。colab/auth_setup.ipynb で作り直してください")
     if check and result.returncode:
         raise RuntimeError(f"colab {args[0]} に失敗\n{redact(result.stdout + result.stderr)[-2000:]}")
@@ -149,7 +149,7 @@ if not get_ipython().run_cell({source!r}).success:
 
 def receive_connection():
     """準備が済んでいれば、接続先を受け取って True。"""
-    tmp = STATE / "connection.tmp"
+    tmp = STATE / f"connection.{os.getpid()}.tmp"  # start の待ちと status が重なってもよいよう分ける
     write_private(tmp, "")
     if colab("download", "-s", SESSION, "content/connection.json", str(tmp), check=False).returncode:
         tmp.unlink(missing_ok=True)
