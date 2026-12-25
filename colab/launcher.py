@@ -1,0 +1,304 @@
+"""Google Colab で ComfyUI を動かす。colab/*.ipynb から使う。
+
+ノートブックには設定とモデルの一覧だけを書き、手順はここに置く。
+カスタムノードの一覧（custom-nodes/common.txt）とワークフローは Docker イメージと同じ物を使う。
+"""
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+APP = Path("/content/ComfyUI")
+DRIVE = Path("/content/drive/MyDrive/ComfyUI")
+LOG = Path("/content/comfyui.log")
+TUNNEL_LOG = Path("/content/cloudflared.log")
+PORT = 8188
+CLOUDFLARED_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
+# Colab に入っている CUDA 版を使い続ける（ノードの依存で入れ替わると GPU が使えなくなる）
+KEEP = ("torch", "torchvision", "torchaudio")
+
+_comfy = None
+_tunnel = None
+
+
+def _run(cmd, **kw):
+    result = subprocess.run(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw)
+    if result.returncode:
+        raise RuntimeError(f"失敗: {' '.join(map(str, cmd))}\n{result.stdout[-3000:]}")
+    return result.stdout
+
+
+def _secret(name):
+    """Colab の「シークレット」（左の鍵の印）から読む。無ければ空。"""
+    try:
+        from google.colab import userdata
+        return userdata.get(name) or ""
+    except Exception:
+        return ""
+
+
+def check_gpu(min_vram_gb):
+    """ダウンロードを始める前に GPU を確かめる。"""
+    try:
+        out = _run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
+    except (RuntimeError, FileNotFoundError):
+        raise SystemExit("GPU がありません。「ランタイム」→「ランタイムのタイプを変更」で GPU を選んでください。") from None
+    name, mib = out.splitlines()[0].rsplit(",", 1)
+    gb = int(mib) / 1024
+    print(f"GPU: {name.strip()} / VRAM {gb:.0f}GB")
+    if gb < min_vram_gb:
+        raise SystemExit(
+            f"VRAM が足りません（目安 {min_vram_gb}GB 以上）。"
+            "「ランタイム」→「ランタイムのタイプを変更」で大きい GPU を選んでください。")
+
+
+# ---------- 準備 ----------
+
+def _node_urls():
+    lines = (REPO / "custom-nodes/common.txt").read_text(encoding="utf-8").splitlines()
+    return [url for line in lines if (url := line.split("#")[0].strip())]
+
+
+def _clone(url, dest):
+    if not dest.exists():
+        _run(["git", "clone", "-q", "--depth", "1", "--recurse-submodules", "--shallow-submodules", url, str(dest)])
+
+
+def _pip(requirements, constraints):
+    return subprocess.run(
+        ["uv", "pip", "install", "--python", sys.executable, "-q", "-c", str(constraints), "-r", str(requirements)],
+        text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+
+def _clean_requirements(src, dest):
+    """KEEP と pathlib（標準ライブラリと衝突する古い移植版）を除いて写す。"""
+    skip = re.compile(rf"^\s*({'|'.join(KEEP)}|pathlib)\s*([<>=!~\[;#].*)?$", re.I)
+    lines = src.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    dest.write_text("\n".join(line for line in lines if not skip.match(line)) + "\n", encoding="utf-8")
+
+
+def install():
+    """ComfyUI とカスタムノードを入れる。2回目からは入っている物を飛ばす。"""
+    from importlib.metadata import version
+
+    started = time.time()
+    if not shutil.which("aria2c"):
+        _run(["apt-get", "-qq", "update"])
+        _run(["apt-get", "-qq", "install", "-y", "aria2"])
+    if not shutil.which("uv"):
+        _run([sys.executable, "-m", "pip", "install", "-q", "uv"])
+
+    print("ComfyUI とカスタムノードを取得中…")
+    _clone("https://github.com/comfyanonymous/ComfyUI.git", APP)
+    nodes = APP / "custom_nodes"
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda url: _clone(url, nodes / Path(url).stem), _node_urls()))
+    shutil.copytree(REPO / "colab/gate", nodes / "colab_gate", dirs_exist_ok=True)
+
+    print("依存パッケージを導入中…")
+    constraints = Path("/tmp/constraints.txt")
+    constraints.write_text("".join(f"{name}=={version(name)}\n" for name in KEEP))
+    tmp = Path("/tmp/requirements.txt")
+    _clean_requirements(APP / "requirements.txt", tmp)
+    result = _pip(tmp, constraints)
+    if result.returncode:
+        raise RuntimeError(f"ComfyUI の依存を入れられませんでした\n{result.stdout[-3000:]}")
+    for req in sorted(nodes.glob("*/requirements.txt")):
+        _clean_requirements(req, tmp)
+        result = _pip(tmp, constraints)
+        if result.returncode:
+            print(f"注意: {req.parent.name} の依存を入れられませんでした\n{result.stdout[-800:]}")
+    print(f"準備完了（{time.time() - started:.0f}秒）")
+
+
+# ---------- モデル ----------
+
+def download(models):
+    """{ComfyUI からの相対フォルダ: [URL または ファイル名::URL, ...]} を並列で取る。"""
+    env = {**os.environ, "CIVITAI_API_KEY": _secret("CIVITAI_API_KEY"), "HF_TOKEN": _secret("HF_TOKEN")}
+    keys = [k for k in (env["CIVITAI_API_KEY"], env["HF_TOKEN"]) if k]
+
+    def fetch(job):
+        folder, entry = job
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / (entry.split("::", 1)[0] if "::" in entry else entry.rsplit("/", 1)[-1])
+        partial = Path(f"{path}.aria2")
+        if path.exists() and partial.exists():  # 途中で切れた物。download_model.sh は在るだけで飛ばす
+            path.unlink()
+            partial.unlink()
+        out = subprocess.run(["bash", str(REPO / "scripts/download_model.sh"), str(folder), entry],
+                             env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
+        if path.exists() and not partial.exists():
+            print(f"  OK {path.name} ({path.stat().st_size / 1e9:.1f}GB)")
+            return None
+        for key in keys:
+            out = out.replace(key, "***")
+        return f"{path.name}\n{out[-600:]}"
+
+    jobs = [(APP / folder, entry) for folder, entries in models.items() for entry in entries]
+    if not jobs:
+        return
+    started = time.time()
+    print(f"モデルを取得中…（{len(jobs)}個）")
+    with ThreadPoolExecutor(3) as pool:
+        failed = [f for f in pool.map(fetch, jobs) if f]
+    if failed:
+        raise RuntimeError("取得できなかったモデルがあります。もう一度実行すると、残りだけ取ります。\n" + "\n".join(failed))
+    print(f"モデル取得完了（{time.time() - started:.0f}秒）")
+
+
+def add_loras(text):
+    """LoRA を足す。text は 1行に1つ、ファイル名::URL。"""
+    entries = [line.strip() for line in text.splitlines() if line.strip()]
+    for entry in entries:
+        if not re.fullmatch(r"[^/\\:]+\.safetensors::https://\S+", entry):
+            raise SystemExit(f"「ファイル名.safetensors::https://…」の形で書いてください: {entry.split('?')[0]}")
+    download({"models/loras": entries})
+
+
+# ---------- 起動 ----------
+
+def _link_to_drive(local, remote):
+    """local を Drive のフォルダへのリンクにする。在ったファイルは Drive に無い物だけ移す。"""
+    remote.mkdir(parents=True, exist_ok=True)
+    if local.is_symlink():
+        return
+    if local.exists():
+        shutil.copytree(local, remote, dirs_exist_ok=True,
+                        ignore=lambda d, names: [n for n in names if (remote / Path(d).relative_to(local) / n).is_file()])
+        shutil.rmtree(local)
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.symlink_to(remote)
+
+
+def _status(path="/system_stats", headers=None):
+    request = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", headers=headers or {})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except OSError:
+        return 0
+
+
+def _stop(process):
+    if process and process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(20)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def _start_tunnel():
+    global _tunnel
+    binary = Path("/content/cloudflared")
+    if not binary.exists():
+        urllib.request.urlretrieve(CLOUDFLARED_URL, binary)
+        binary.chmod(0o755)
+    with TUNNEL_LOG.open("w") as log:
+        _tunnel = subprocess.Popen([str(binary), "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{PORT}"],
+                                   stdout=log, stderr=subprocess.STDOUT)
+    for _ in range(60):
+        if match := re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", TUNNEL_LOG.read_text()):
+            return match.group(0)
+        if _tunnel.poll() is not None:
+            break
+        time.sleep(1)
+    raise RuntimeError(f"トンネルを作れませんでした\n{TUNNEL_LOG.read_text()[-2000:]}")
+
+
+def start(workflows, save_to_drive=True, tunnel=False, extra_args=()):
+    """ComfyUI を起動して入口を表示する。もう一度呼ぶと再起動する。"""
+    global _comfy
+    _stop(_tunnel)
+    _stop(_comfy)
+
+    flows = APP / "user/default/workflows"
+    if save_to_drive:
+        from google.colab import drive
+        drive.mount("/content/drive")
+        _link_to_drive(APP / "output", DRIVE / "output")
+        _link_to_drive(flows, DRIVE / "workflows")
+    flows.mkdir(parents=True, exist_ok=True)
+    for folder in workflows:
+        for src in (REPO / "workflows" / folder).glob("*.json"):
+            if not (flows / src.name).exists():
+                shutil.copy(src, flows / src.name)
+
+    token = secrets.token_urlsafe(24)
+    # --enable-cors-header は ComfyUI の Origin 照合を外すため。Colab の窓口は Host が localhost に
+    # 書き換わって照合に落ちうる。外からの守りは colab_gate と Colab 自身のログインが受け持つ
+    command = [sys.executable, "main.py", "--listen", "127.0.0.1", "--port", str(PORT),
+               "--enable-cors-header", "https://colab.research.google.com", *extra_args]
+    with LOG.open("w") as log:
+        _comfy = subprocess.Popen(command, cwd=APP, stdout=log, stderr=subprocess.STDOUT,
+                                  env={**os.environ, "COMFY_TUNNEL_TOKEN": token})
+    print("ComfyUI を起動中…")
+    deadline = time.time() + 600
+    while _status() != 200:
+        if _comfy.poll() is not None or time.time() > deadline:
+            raise RuntimeError(f"ComfyUI が起動しませんでした\n{LOG.read_text()[-4000:]}")
+        time.sleep(2)
+    failed = re.findall(r"\(IMPORT FAILED\):\s*(\S+)", LOG.read_text())
+    if failed:
+        print("注意: 読み込めなかったノード:", ", ".join(Path(f).name for f in failed), f"（詳細は {LOG}）")
+
+    if tunnel:
+        # 鍵の拡張が効いていなければ公開しない
+        if _status(headers={"Cf-Ray": "check"}) != 403:
+            raise RuntimeError(f"鍵の確認が効いていないため、トンネルは作りません（{LOG} を見てください）")
+        url = _start_tunnel()
+        print(f"\nComfyUI（ブラウザ・relay.py 共通。鍵つきなので人に渡さない）:\n{url}/?token={token}\n")
+    else:
+        from google.colab import output
+        print("\nComfyUI を開く:")
+        output.serve_kernel_port_as_window(PORT)
+
+
+# ---------- 見張り ----------
+
+def _queue_busy():
+    with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/queue", timeout=30) as response:
+        queue = json.load(response)
+    return bool(queue["queue_running"] or queue["queue_pending"])
+
+
+def watch(idle_minutes=30):
+    """生成が idle_minutes 分なければランタイムを切断して、課金を止める。0 なら切断しない。"""
+    print(f"見張り中（{idle_minutes}分 生成が無ければ自動で切断）" if idle_minutes else "見張り中（自動の切断なし）")
+    last_busy = time.time()
+    while True:
+        if _comfy.poll() is not None:
+            raise RuntimeError(f"ComfyUI が止まりました。「起動」のセルからやり直してください\n{LOG.read_text()[-3000:]}")
+        try:
+            if _queue_busy():
+                last_busy = time.time()
+        except OSError:  # モデルの読み込み中は返事が遅れることがある。判断できない間は切らない
+            last_busy = time.time()
+        if idle_minutes and time.time() - last_busy > idle_minutes * 60:
+            print("生成が無いので切断します")
+            shutdown()
+            return
+        time.sleep(15)
+
+
+def shutdown():
+    """Drive への書き込みを終えてから、ランタイムを切断・削除する。"""
+    from google.colab import drive, runtime
+    _stop(_tunnel)
+    _stop(_comfy)
+    if Path("/content/drive/MyDrive").exists():
+        drive.flush_and_unmount()
+    runtime.unassign()

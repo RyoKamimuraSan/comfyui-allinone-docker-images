@@ -54,6 +54,18 @@ The following directories are automatically linked to `/storage` for persistence
 
 ---
 
+## Google Colab
+
+| Notebook | Model | GPU |
+|---|---|---|
+| [wan22.ipynb](https://colab.research.google.com/github/RyoKamimuraSan/comfyui-allinone-docker-images/blob/main/colab/wan22.ipynb) | Wan 2.2 I2V (~39GB) | A100 (L4 may work) |
+| [minimax_h3.ipynb](https://colab.research.google.com/github/RyoKamimuraSan/comfyui-allinone-docker-images/blob/main/colab/minimax_h3.ipynb) | MiniMax H3 (~54GB) | A100 / G4 / H100 |
+
+Pick a GPU and run all cells to get a token-protected Cloudflare tunnel URL. Outputs and workflows are kept in the `ComfyUI` folder on Google Drive.
+Paid compute units are required: Colab's free tier does not allow working primarily through a web UI.
+
+---
+
 ## RunPod
 
 Tested and confirmed working on RunPod. Uses `/workspace` for storage persistence with the same features as Paperspace.
