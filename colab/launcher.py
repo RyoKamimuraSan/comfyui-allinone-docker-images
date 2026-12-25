@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -22,6 +23,9 @@ DRIVE = Path("/content/drive/MyDrive")
 LOG = Path("/content/comfyui.log")
 TUNNEL_LOG = Path("/content/cloudflared.log")
 PORT = 8188
+RUN = Path("/tmp")
+MARKS = {"comfyui": b"main.py", "cloudflared": b"cloudflared"}
+UNRESPONSIVE_MINUTES = 30
 CLOUDFLARED_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
 # Colab に入っている CUDA 版を使い続ける（ノードの依存で入れ替わると GPU が使えなくなる）
 KEEP = ("torch", "torchvision", "torchaudio")
@@ -40,10 +44,13 @@ def _run(cmd, **kw):
 
 def _secret(name):
     """Colab の「シークレット」（左の鍵の印）から読む。無ければ空。"""
+    from google.colab import userdata
     try:
-        from google.colab import userdata
         return userdata.get(name) or ""
-    except Exception:
+    except userdata.SecretNotFoundError:
+        return ""
+    except Exception as e:  # 許可していない・時間切れなど。登録済みかもしれないので知らせる
+        print(f"注意: シークレット {name} を読めませんでした（{type(e).__name__}）。鍵の印で、このノートブックに許可してください")
         return ""
 
 
@@ -70,8 +77,12 @@ def _node_urls():
 
 
 def _clone(url, dest):
-    if not dest.exists():
-        _run(["git", "clone", "-q", "--depth", "1", "--recurse-submodules", "--shallow-submodules", url, str(dest)])
+    if dest.exists():
+        return
+    tmp = dest.with_name(f".{dest.name}.tmp")  # 途中で失敗した物を「入っている」とみなさないため
+    shutil.rmtree(tmp, ignore_errors=True)
+    _run(["git", "clone", "-q", "--depth", "1", "--recurse-submodules", "--shallow-submodules", url, str(tmp)])
+    tmp.rename(dest)
 
 
 def _pip(requirements, constraints):
@@ -169,20 +180,20 @@ def add_loras(text):
 # ---------- 起動 ----------
 
 def _link_to_drive(local, remote):
-    """local を Drive のフォルダへのリンクにする。在ったファイルは Drive に無い物だけ移す。"""
+    """local を Drive のフォルダへのリンクにする。在ったファイルは remote/colab_<日時> に移す。"""
     remote.mkdir(parents=True, exist_ok=True)
     if local.is_symlink():
-        return
-    if local.exists():
-        shutil.copytree(local, remote, dirs_exist_ok=True,
-                        ignore=lambda d, names: [n for n in names if (remote / Path(d).relative_to(local) / n).is_file()])
+        local.unlink()
+    elif local.exists():
+        if any(p.is_file() for p in local.rglob("*")):
+            shutil.copytree(local, remote / time.strftime("colab_%Y%m%d_%H%M%S"))
         shutil.rmtree(local)
     local.parent.mkdir(parents=True, exist_ok=True)
     local.symlink_to(remote)
 
 
 def _status(path="/system_stats", headers=None):
-    request = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", headers=headers or {})
+    request = urllib.request.Request(f"http://127.0.0.1:{PORT}/api{path}", headers=headers or {})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             return response.status
@@ -192,30 +203,55 @@ def _status(path="/system_stats", headers=None):
         return 0
 
 
-def _stop(process):
-    if process and process.poll() is None:
-        process.terminate()
+def _spawn(name, command, log_path, **kw):
+    """裏で動かす。セルの停止ボタン（SIGINT）が届かないよう、別のセッションにする。"""
+    with log_path.open("w") as log:
+        process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, **kw)
+    (RUN / f"{name}.pid").write_text(str(process.pid))
+    return process
+
+
+def _stop(name, process=None):
+    """前に動かした物を止める。カーネルを再起動した後は process が無いので、PID のファイルで探す。"""
+    pid_file = RUN / f"{name}.pid"
+    if not pid_file.exists():
+        return
+    pid = int(pid_file.read_text())
+
+    def alive():
+        if process and process.poll() is not None:
+            return False
         try:
-            process.wait(20)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+            command = Path(f"/proc/{pid}/cmdline").read_bytes()
+        except OSError:
+            return False
+        return MARKS[name] in command  # 別のプロセスに使い回された PID は止めない
+
+    for sig, seconds in ((signal.SIGTERM, 20), (signal.SIGKILL, 10)):
+        if not alive():
+            break
+        os.kill(pid, sig)
+        deadline = time.time() + seconds
+        while alive() and time.time() < deadline:
+            time.sleep(0.2)
+    pid_file.unlink()
 
 
 def _start_tunnel():
     global _tunnel
     binary = Path("/content/cloudflared")
     if not binary.exists():
-        urllib.request.urlretrieve(CLOUDFLARED_URL, binary)
-        binary.chmod(0o755)
-    with TUNNEL_LOG.open("w") as log:
-        _tunnel = subprocess.Popen([str(binary), "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{PORT}"],
-                                   stdout=log, stderr=subprocess.STDOUT)
+        tmp = binary.with_suffix(".tmp")
+        urllib.request.urlretrieve(CLOUDFLARED_URL, tmp)
+        tmp.chmod(0o755)
+        tmp.rename(binary)
+    _tunnel = _spawn("cloudflared", [str(binary), "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{PORT}"], TUNNEL_LOG)
     for _ in range(60):
-        if match := re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", TUNNEL_LOG.read_text()):
-            return match.group(0)
         if _tunnel.poll() is not None:
             break
+        # 失敗の記録に出る api.trycloudflare.com は除く
+        if match := re.search(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com", TUNNEL_LOG.read_text()):
+            return match.group(0)
         time.sleep(1)
     raise RuntimeError(f"トンネルを作れませんでした\n{TUNNEL_LOG.read_text()[-2000:]}")
 
@@ -228,8 +264,11 @@ def start(workflows, save_to_drive=True, tunnel=False, extra_args=()):
     保存先の connection.json に書く。鍵は起動のたびに変わり、終了で消す。
     """
     global _comfy, _connection
-    _stop(_tunnel)
-    _stop(_comfy)
+    _stop("cloudflared", _tunnel)
+    _stop("comfyui", _comfy)
+    if _connection:
+        _connection.unlink(missing_ok=True)
+        _connection = None
 
     flows = APP / "user/default/workflows"
     if save_to_drive:
@@ -253,9 +292,7 @@ def start(workflows, save_to_drive=True, tunnel=False, extra_args=()):
     # 書き換わって照合に落ちうる。外からの守りは colab_gate と Colab 自身のログインが受け持つ
     command = [sys.executable, "main.py", "--listen", "127.0.0.1", "--port", str(PORT),
                "--enable-cors-header", "https://colab.research.google.com", *extra_args]
-    with LOG.open("w") as log:
-        _comfy = subprocess.Popen(command, cwd=APP, stdout=log, stderr=subprocess.STDOUT,
-                                  env={**os.environ, "COMFY_TUNNEL_TOKEN": token})
+    _comfy = _spawn("comfyui", command, LOG, cwd=APP, env={**os.environ, "COMFY_TUNNEL_TOKEN": token})
     print("ComfyUI を起動中…")
     deadline = time.time() + 600
     while _status() != 200:
@@ -268,7 +305,8 @@ def start(workflows, save_to_drive=True, tunnel=False, extra_args=()):
 
     if tunnel:
         # 鍵の拡張が効いていなければ公開しない
-        if _status(headers={"Cf-Ray": "check"}) != 403:
+        tunnel_header = {"Cf-Ray": "check"}
+        if _status(headers=tunnel_header) != 403 or _status(headers={**tunnel_header, "X-Comfy-Token": token}) != 200:
             raise RuntimeError(f"鍵の確認が効いていないため、トンネルは作りません（{LOG} を見てください）")
         url = _start_tunnel()
         print(f"\nComfyUI（ブラウザ・relay.py 共通。鍵つきなので人に渡さない）:\n{url}/?token={token}\n")
@@ -282,24 +320,36 @@ def start(workflows, save_to_drive=True, tunnel=False, extra_args=()):
 
 # ---------- 見張り ----------
 
-def _queue_busy():
-    with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/queue", timeout=30) as response:
-        queue = json.load(response)
-    return bool(queue["queue_running"] or queue["queue_pending"])
+def _get(path):
+    with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api{path}", timeout=30) as response:
+        return json.load(response)
 
 
 def watch(idle_minutes=30):
-    """生成が idle_minutes 分なければランタイムを切断して、課金を止める。0 なら切断しない。"""
+    """生成が idle_minutes 分なければランタイムを切断して、課金を止める。0 なら切断しない。
+
+    ComfyUI が落ちたときも、同じ時間だけ待って切断する。
+    """
     print(f"見張り中（{idle_minutes}分 生成が無ければ自動で切断）" if idle_minutes else "見張り中（自動の切断なし）")
-    last_busy = time.time()
+    last_busy = last_answer = time.time()
+    last_done = None
+    crashed = False
     while True:
         if _comfy.poll() is not None:
-            raise RuntimeError(f"ComfyUI が止まりました。「起動」のセルからやり直してください\n{LOG.read_text()[-3000:]}")
-        try:
-            if _queue_busy():
-                last_busy = time.time()
-        except OSError:  # モデルの読み込み中は返事が遅れることがある。判断できない間は切らない
-            last_busy = time.time()
+            if not crashed:
+                crashed = True
+                print("ComfyUI が止まりました。このセルを止めて「2. 起動」からやり直してください\n" + LOG.read_text()[-3000:])
+        else:
+            try:
+                queue = _get("/queue")
+                done = list(_get("/history?max_items=1"))  # 見に行く間に終わった短い生成も数える
+                last_answer = time.time()
+                if queue["queue_running"] or queue["queue_pending"] or done != last_done:
+                    last_busy = time.time()
+                last_done = done
+            except OSError:  # モデルの読み込み中は返事が遅れることがある。しばらくは生成中とみなす
+                if time.time() - last_answer < UNRESPONSIVE_MINUTES * 60:
+                    last_busy = time.time()
         if idle_minutes and time.time() - last_busy > idle_minutes * 60:
             print("生成が無いので切断します")
             shutdown()
@@ -310,10 +360,14 @@ def watch(idle_minutes=30):
 def shutdown():
     """Drive への書き込みを終えてから、ランタイムを切断・削除する。"""
     from google.colab import drive, runtime
-    _stop(_tunnel)
-    _stop(_comfy)
+    _stop("cloudflared", _tunnel)
+    _stop("comfyui", _comfy)
     if DRIVE.exists():
         if _connection:
             _connection.unlink(missing_ok=True)
-        drive.flush_and_unmount()
+        try:
+            drive.flush_and_unmount()
+        except Exception as e:
+            raise RuntimeError("Drive への保存を終えられなかったので、切断していません（課金は続きます）。Drive の空きを確かめ、"
+                               "もう一度実行するか、「ランタイム」→「ランタイムを接続解除して削除」で終えてください") from e
     runtime.unassign()

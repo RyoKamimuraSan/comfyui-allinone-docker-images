@@ -58,8 +58,8 @@ Paperspace モードでは自動的に有効化されます。15分ごとにビ�
 
 | ノートブック | モデル | 目安の GPU |
 |---|---|---|
-| [wan22.ipynb](https://colab.research.google.com/github/RyoKamimuraSan/comfyui-allinone-docker-images/blob/main/colab/wan22.ipynb) | Wan 2.2 I2V（約39GB） | A100（L4 でも試せる） |
-| [minimax_h3.ipynb](https://colab.research.google.com/github/RyoKamimuraSan/comfyui-allinone-docker-images/blob/main/colab/minimax_h3.ipynb) | MiniMax H3（約54GB） | A100 / G4 / H100 |
+| [wan22.ipynb](https://colab.research.google.com/github/RyoKamimuraSan/comfyui-allinone-docker-images/blob/main/colab/wan22.ipynb) | Wan 2.2 I2V（約39GB） | G4、次に A100 |
+| [minimax_h3.ipynb](https://colab.research.google.com/github/RyoKamimuraSan/comfyui-allinone-docker-images/blob/main/colab/minimax_h3.ipynb) | MiniMax H3（約54GB） | G4、次に A100 |
 
 GPU を選んで「すべてのセルを実行」すると、鍵つきの Cloudflare トンネルの URL が出ます。出力とワークフローは Google ドライブに残ります。保存先は Colab のシークレット `COMFY_DRIVE_FOLDER`（マイドライブの中のパス。無ければ `ComfyUI`）で変えられます。
 Colab の無料枠では Web UI を主に使うことが認められていないため、有料のコンピューティング ユニットが必要です。

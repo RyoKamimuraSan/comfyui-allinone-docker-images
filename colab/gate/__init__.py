@@ -17,12 +17,12 @@ TOKEN = os.environ["COMFY_TUNNEL_TOKEN"]
 
 
 def _matches(value):
-    return bool(value) and hmac.compare_digest(value.encode(), TOKEN.encode())
+    return bool(value) and hmac.compare_digest(value.encode(errors="surrogateescape"), TOKEN.encode())
 
 
 @web.middleware
 async def gate(request, handler):
-    if "Cf-Ray" not in request.headers:
+    if "Cf-Ray" not in request.headers and not request.host.endswith(".trycloudflare.com"):
         return await handler(request)
     if _matches(request.query.get("token")) and request.path == "/":
         response = web.HTTPFound("/")

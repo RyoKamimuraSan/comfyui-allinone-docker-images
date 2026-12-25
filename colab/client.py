@@ -25,7 +25,7 @@ class Comfy:
 
     def request(self, path, data=None, content_type="application/json"):
         headers = {**self.headers, **({"Content-Type": content_type} if data is not None else {})}
-        with urllib.request.urlopen(urllib.request.Request(self.url + path, data, headers), timeout=90) as response:
+        with urllib.request.urlopen(urllib.request.Request(f"{self.url}/api{path}", data, headers), timeout=90) as response:
             return json.load(response)
 
     def upload(self, path):
@@ -35,14 +35,20 @@ class Comfy:
                 "Content-Type: application/octet-stream\r\n\r\n").encode() + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
         return self.request("/upload/image", body, f"multipart/form-data; boundary={boundary}")["name"]
 
-    def run(self, workflow, poll=5):
+    def run(self, workflow, poll=5, timeout=3600):
         """投入して終わるまで待ち、出力のファイル名を返す。"""
+        deadline = time.time() + timeout
         prompt_id = self.request("/prompt", json.dumps({"prompt": workflow}).encode())["prompt_id"]
-        errors = 0
-        while True:
+        errors = missing = 0
+        while time.time() < deadline:
             try:
+                queue = self.request("/queue")  # 先に見る。逆だと、間に終わった物を「無い」と取り違える
                 history = self.request(f"/history/{prompt_id}")
                 errors = 0
+                queued = any(item[1] == prompt_id for item in queue["queue_running"] + queue["queue_pending"])
+                missing = 0 if queued or history else missing + 1
+                if missing >= 3:
+                    raise RuntimeError("投入した生成が無くなりました（ComfyUI の再起動か、待ちの取り消し）")
             except OSError:  # トンネルの一時的な切れ。生成は Colab で続いている
                 errors += 1
                 if errors > 12:
@@ -55,6 +61,7 @@ class Comfy:
                         for node in entry["outputs"].values() for files in node.values() if isinstance(files, list)
                         for f in files if isinstance(f, dict) and f.get("type") == "output"]
             time.sleep(poll)
+        raise RuntimeError(f"{timeout}秒待っても終わりませんでした（生成は Colab で続いているかもしれません）")
 
 
 def main():
@@ -81,6 +88,8 @@ def main():
         for name in comfy.run(json.loads(args.workflow.read_text(encoding="utf-8"))):
             print("出力:", name)
         print(f"{time.time() - started:.0f}秒")
+    except RuntimeError as e:
+        sys.exit(str(e))
     except urllib.error.HTTPError as e:
         sys.exit(f"HTTP {e.code}: {e.read().decode(errors='replace')[:3000]}")
 
