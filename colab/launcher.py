@@ -220,27 +220,28 @@ def _start_tunnel():
     raise RuntimeError(f"トンネルを作れませんでした\n{TUNNEL_LOG.read_text()[-2000:]}")
 
 
-def start(workflows, drive_folder="", tunnel=False, extra_args=()):
+def start(workflows, save_to_drive=True, tunnel=False, extra_args=()):
     """ComfyUI を起動して入口を表示する。もう一度呼ぶと再起動する。
 
-    drive_folder はマイドライブからの相対パス。空なら Drive を使わない。
+    保存先は、シークレット COMFY_DRIVE_FOLDER（マイドライブの中のパス）。無ければ ComfyUI。
     トンネルを使うときは、クラウドの Claude（colab/client.py）が読めるよう、接続先を
-    drive_folder の connection.json に書く。鍵は起動のたびに変わり、終了で消す。
+    保存先の connection.json に書く。鍵は起動のたびに変わり、終了で消す。
     """
     global _comfy, _connection
     _stop(_tunnel)
     _stop(_comfy)
 
     flows = APP / "user/default/workflows"
-    if drive_folder:
+    if save_to_drive:
         from google.colab import drive
+        folder = _secret("COMFY_DRIVE_FOLDER").strip().strip("/") or "ComfyUI"
         drive.mount("/content/drive")
-        root = DRIVE / drive_folder
+        root = DRIVE / folder
         _link_to_drive(APP / "output", root / "output")
         _link_to_drive(flows, root / "workflows")
         _connection = root / "connection.json"
         _connection.unlink(missing_ok=True)
-        print(f"保存先: マイドライブ/{drive_folder}")
+        print(f"保存先: マイドライブ/{folder}")
     flows.mkdir(parents=True, exist_ok=True)
     for folder in workflows:
         for src in (REPO / "workflows" / folder).glob("*.json"):
@@ -271,7 +272,7 @@ def start(workflows, drive_folder="", tunnel=False, extra_args=()):
             raise RuntimeError(f"鍵の確認が効いていないため、トンネルは作りません（{LOG} を見てください）")
         url = _start_tunnel()
         print(f"\nComfyUI（ブラウザ・relay.py 共通。鍵つきなので人に渡さない）:\n{url}/?token={token}\n")
-        if drive_folder:
+        if save_to_drive:
             _connection.write_text(json.dumps({"url": url, "token": token, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
     else:
         from google.colab import output
