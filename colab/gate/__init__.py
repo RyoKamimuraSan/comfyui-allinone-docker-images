@@ -7,7 +7,9 @@ Colab の公式の窓口と VM の中からの要求には Cf-Ray が無く、�
 
 ユニットの残りが少なくなると launcher.watch が CLOSING_FILE を置く。その間は新しい生成を断る。
 """
+import functools
 import hmac
+import json
 import os
 
 from aiohttp import web
@@ -26,7 +28,8 @@ def _matches(value):
 async def _pass(request, handler):
     if request.method == "POST" and request.path in ("/prompt", "/api/prompt") and os.path.exists(CLOSING_FILE):
         message = "コンピューティング ユニットの残りが少ないので、新しい生成は受け付けません"
-        return web.json_response({"error": {"type": "closing", "message": message}, "node_errors": {}}, status=503)
+        return web.json_response({"error": {"type": "closing", "message": message}, "node_errors": {}}, status=503,
+                                 dumps=functools.partial(json.dumps, ensure_ascii=False))
     return await handler(request)
 
 

@@ -106,6 +106,8 @@ class Units:
             self.read()
         except Exception as e:
             print(f"注意: ユニットの残高を読めないので見積もりで続けます（{type(e).__name__}）")
+        if self.balance <= 0:
+            return 0
         if self.rate <= 0:
             return float("inf")
         return self.balance / self.rate * 60 - (time.time() - self.read_at) / 60
@@ -114,6 +116,7 @@ class Units:
 def sign_in(save_to_drive=True):
     """人の許可が要る物を先に全部済ませる（長いダウンロードの後で人を待たないため）。"""
     global _units
+    _secrets.clear()
     for name in ("COMFY_DRIVE_FOLDER", "CIVITAI_API_KEY", "HF_TOKEN"):
         _secret(name)
     if save_to_drive:
@@ -399,8 +402,11 @@ def _clear_pending():
     urllib.request.urlopen(request, timeout=30).close()
 
 
-def _units_run_out(running, pending):
-    """ユニットの残り時間に合わせて畳む。もう切断してよければ True。"""
+def _units_run_out(running, pending, known):
+    """ユニットの残り時間に合わせて畳む。もう切断してよければ True。
+
+    known が偽なら件数は前に読めたときの物で、空とは決めつけない。
+    """
     minutes = _units.minutes()
     if minutes >= CU_CLOSE:
         if CLOSING_FILE.exists():  # 途中で買い足した
@@ -418,7 +424,7 @@ def _units_run_out(running, pending):
         _clear_pending()
         print(f"残り約{minutes:.0f}分なので、待ちの{pending}件を取り消しました。生成中の物を終えたら切断します")
         return False
-    return not (running or pending)
+    return known and not (running or pending)
 
 
 def watch(idle_minutes=30):
@@ -435,6 +441,7 @@ def watch(idle_minutes=30):
     last_done = None
     crashed = False
     while True:
+        known = True
         if _comfy.poll() is not None:
             if not crashed:
                 crashed = True
@@ -450,13 +457,14 @@ def watch(idle_minutes=30):
                     last_busy = time.time()
                 last_done = done
             except OSError:  # モデルの読み込み中は返事が遅れることがある。しばらくは生成中とみなす
+                known = False
                 if time.time() - last_answer < UNRESPONSIVE_MINUTES * 60:
                     last_busy = time.time()
         # 畳んでいる間は毎回、ふだんは1分に1回見る
         if _units and (CLOSING_FILE.exists() or time.time() >= next_units):
             next_units = time.time() + 60
             try:
-                run_out = _units_run_out(running, pending)
+                run_out = _units_run_out(running, pending, known)
             except OSError:  # ComfyUI が返事をしない。次の回でやり直す
                 run_out = False
             if run_out:
