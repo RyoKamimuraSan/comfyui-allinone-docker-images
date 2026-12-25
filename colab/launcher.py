@@ -26,12 +26,17 @@ PORT = 8188
 RUN = Path("/tmp")
 MARKS = {"comfyui": b"main.py", "cloudflared": b"cloudflared"}
 UNRESPONSIVE_MINUTES = 30
+CLOSING_FILE = RUN / "comfyui.closing"
+# 残高が尽きると、Colab は出力の保存を待たずに切断しうる。残り時間（分）がこれを切ったら順に畳む
+CU_CLOSE, CU_CLEAR, CU_FORCE = 60, 20, 5  # 新しい生成を断る → 待ちを取り消す → 生成中でも切断する
 CLOUDFLARED_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
 # Colab に入っている CUDA 版を使い続ける（ノードの依存で入れ替わると GPU が使えなくなる）
 KEEP = ("torch", "torchvision", "torchaudio")
 
 _comfy = None
 _tunnel = None
+_units = None  # Units。残高を読めないときは None
+_secrets = {}
 _connection = None  # 接続先を書いた Drive のファイル
 
 
@@ -45,8 +50,12 @@ def _run(cmd, **kw):
 def _secret(name):
     """Colab の「シークレット」（左の鍵の印）から読む。無ければ空。"""
     from google.colab import userdata
+    if name in _secrets:
+        return _secrets[name]
     try:
-        return userdata.get(name) or ""
+        if value := userdata.get(name):
+            _secrets[name] = value
+        return value or ""
     except userdata.SecretNotFoundError:
         return ""
     except Exception as e:  # 許可していない・時間切れなど。登録済みかもしれないので知らせる
@@ -67,6 +76,61 @@ def check_gpu(min_vram_gb):
         raise SystemExit(
             f"VRAM が足りません（目安 {min_vram_gb}GB 以上）。"
             "「ランタイム」→「ランタイムのタイプを変更」で大きい GPU を選んでください。")
+
+
+# ---------- 許可とユニットの残高 ----------
+
+class Units:
+    """コンピューティング ユニットの残り時間。公式の colab CLI（colab usage）と同じ窓口から読む。"""
+
+    URL = "https://colab.research.google.com/tun/m/ccu-info"
+
+    def __init__(self):
+        import google.auth
+        from google.auth.transport.requests import AuthorizedSession
+        credentials, _ = google.auth.default(scopes=["openid", "https://www.googleapis.com/auth/userinfo.email"])
+        self.session = AuthorizedSession(credentials)
+        self.read()
+
+    def read(self):
+        response = self.session.get(self.URL, params={"authuser": "0"}, timeout=30,
+                                    headers={"Accept": "application/json", "X-Colab-Client-Agent": "colab-cli"})
+        response.raise_for_status()
+        info = json.loads(response.text.removeprefix(")]}'"))
+        self.balance, self.rate = float(info["currentBalance"]), float(info["consumptionRateHourly"])
+        self.read_at = time.time()
+
+    def minutes(self):
+        """残り時間（分）。読めない間は、最後に読んだ値から使った分を引いて見積もる。"""
+        try:
+            self.read()
+        except Exception as e:
+            print(f"注意: ユニットの残高を読めないので見積もりで続けます（{type(e).__name__}）")
+        if self.rate <= 0:
+            return float("inf")
+        return self.balance / self.rate * 60 - (time.time() - self.read_at) / 60
+
+
+def sign_in(save_to_drive=True):
+    """人の許可が要る物を先に全部済ませる（長いダウンロードの後で人を待たないため）。"""
+    global _units
+    for name in ("COMFY_DRIVE_FOLDER", "CIVITAI_API_KEY", "HF_TOKEN"):
+        _secret(name)
+    if save_to_drive:
+        from google.colab import drive
+        drive.mount("/content/drive")
+    try:
+        from google.colab import auth
+        auth.authenticate_user()
+        _units = Units()
+    except Exception as e:
+        _units = None
+        print(f"注意: ユニットの残高を読めません（{type(e).__name__}: {e}）。残高による自動の終了は働きません")
+        return
+    minutes = _units.minutes()
+    print(f"ユニット: 残り {_units.balance:.1f}、1時間に {_units.rate:.1f}" + (f"（約{minutes / 60:.1f}時間）" if _units.rate > 0 else ""))
+    if minutes < CU_CLOSE:
+        raise SystemExit(f"ユニットの残りが{CU_CLOSE}分を切っているので始めません。「5. 終了」で切断してください")
 
 
 # ---------- 準備 ----------
@@ -281,18 +345,23 @@ def start(workflows, save_to_drive=True, tunnel=False, extra_args=()):
         _connection = root / "connection.json"
         _connection.unlink(missing_ok=True)
         print(f"保存先: マイドライブ/{folder}")
+    else:
+        for link in (APP / "output", flows):
+            if link.is_symlink():
+                link.unlink()
     flows.mkdir(parents=True, exist_ok=True)
     for folder in workflows:
         for src in (REPO / "workflows" / folder).glob("*.json"):
             if not (flows / src.name).exists():
                 shutil.copy(src, flows / src.name)
 
+    CLOSING_FILE.unlink(missing_ok=True)
     token = secrets.token_urlsafe(24)
     # --enable-cors-header は ComfyUI の Origin 照合を外すため。Colab の窓口は Host が localhost に
     # 書き換わって照合に落ちうる。外からの守りは colab_gate と Colab 自身のログインが受け持つ
     command = [sys.executable, "main.py", "--listen", "127.0.0.1", "--port", str(PORT),
                "--enable-cors-header", "https://colab.research.google.com", *extra_args]
-    _comfy = _spawn("comfyui", command, LOG, cwd=APP, env={**os.environ, "COMFY_TUNNEL_TOKEN": token})
+    _comfy = _spawn("comfyui", command, LOG, cwd=APP, env={**os.environ, "COMFY_TUNNEL_TOKEN": token, "COMFY_CLOSING_FILE": str(CLOSING_FILE)})
     print("ComfyUI を起動中…")
     deadline = time.time() + 600
     while _status() != 200:
@@ -325,31 +394,74 @@ def _get(path):
         return json.load(response)
 
 
+def _clear_pending():
+    request = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/queue", b'{"clear": true}', {"Content-Type": "application/json"})
+    urllib.request.urlopen(request, timeout=30).close()
+
+
+def _units_run_out(running, pending):
+    """ユニットの残り時間に合わせて畳む。もう切断してよければ True。"""
+    minutes = _units.minutes()
+    if minutes >= CU_CLOSE:
+        if CLOSING_FILE.exists():  # 途中で買い足した
+            CLOSING_FILE.unlink()
+            print("ユニットが増えたので、受付を再開します")
+        return False
+    if not CLOSING_FILE.exists():
+        CLOSING_FILE.touch()
+        print(f"ユニットの残りが約{minutes:.0f}分です。新しい生成を断り、今ある分（生成中 {running}・待ち {pending}）を終えたら切断します")
+        return False  # 受付を閉じる直前に入った生成を見落とさないよう、次の回で判断する
+    if minutes < CU_FORCE:
+        print("ユニットが尽きる前に切断します" + (f"（生成中 {running}・待ち {pending} は中断）" if running or pending else ""))
+        return True
+    if minutes < CU_CLEAR and pending:
+        _clear_pending()
+        print(f"残り約{minutes:.0f}分なので、待ちの{pending}件を取り消しました。生成中の物を終えたら切断します")
+        return False
+    return not (running or pending)
+
+
 def watch(idle_minutes=30):
     """生成が idle_minutes 分なければランタイムを切断して、課金を止める。0 なら切断しない。
 
     ComfyUI が落ちたときも、同じ時間だけ待って切断する。
+    ユニットの残りが1時間を切ったら、区切りのよい所で切断する（_units_run_out）。
     """
     print(f"見張り中（{idle_minutes}分 生成が無ければ自動で切断）" if idle_minutes else "見張り中（自動の切断なし）")
+    print("ユニットの残りが1時間を切ったら、生成の区切りで切断します" if _units else "ユニットの残高は見張りません（読めないため）")
     last_busy = last_answer = time.time()
+    next_units = 0
+    running = pending = 0
     last_done = None
     crashed = False
     while True:
         if _comfy.poll() is not None:
             if not crashed:
                 crashed = True
+                running = pending = 0
                 print("ComfyUI が止まりました。このセルを止めて「2. 起動」からやり直してください\n" + LOG.read_text()[-3000:])
         else:
             try:
                 queue = _get("/queue")
                 done = list(_get("/history?max_items=1"))  # 見に行く間に終わった短い生成も数える
                 last_answer = time.time()
-                if queue["queue_running"] or queue["queue_pending"] or done != last_done:
+                running, pending = len(queue["queue_running"]), len(queue["queue_pending"])
+                if running or pending or done != last_done:
                     last_busy = time.time()
                 last_done = done
             except OSError:  # モデルの読み込み中は返事が遅れることがある。しばらくは生成中とみなす
                 if time.time() - last_answer < UNRESPONSIVE_MINUTES * 60:
                     last_busy = time.time()
+        # 畳んでいる間は毎回、ふだんは1分に1回見る
+        if _units and (CLOSING_FILE.exists() or time.time() >= next_units):
+            next_units = time.time() + 60
+            try:
+                run_out = _units_run_out(running, pending)
+            except OSError:  # ComfyUI が返事をしない。次の回でやり直す
+                run_out = False
+            if run_out:
+                shutdown()
+                return
         if idle_minutes and time.time() - last_busy > idle_minutes * 60:
             print("生成が無いので切断します")
             shutdown()
