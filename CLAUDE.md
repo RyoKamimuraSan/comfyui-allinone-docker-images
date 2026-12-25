@@ -12,7 +12,7 @@ ComfyUI を Docker で簡単にデプロイするためのイメージ。Papersp
 ├── Dockerfile.anima-wan22        # Anima 画像 + Wan2.2 I2V 動画
 ├── Dockerfile.minimax-h3         # Anima 画像 + MiniMax H3 動画
 ├── custom-nodes/                 # カスタムノードの一覧 (common.txt は全イメージ共通、<イメージ名>.txt は特有)
-├── colab/                       # Google Colab 版 (*.ipynb は設定とモデル一覧、手順は launcher.py、gate/ はトンネルの鍵の確認)
+├── colab/                       # Google Colab 版 (*.ipynb は設定とモデル一覧、手順は launcher.py、client.py はクラウドから生成を送る、gate/ はトンネルの鍵の確認)
 ├── archive/                     # ビルドしない旧イメージ (qwen-image-edit-2511, wan22-smooth-mix, ltx25 と その CI)
 ├── workflows/common/            # 全イメージに同梱するワークフロー (anima_t2i・upscale_rife_4k)
 ├── workflows/anima-wan22/       # anima-wan22 に同梱するワークフロー (起動時に user/default/workflows へコピー)
