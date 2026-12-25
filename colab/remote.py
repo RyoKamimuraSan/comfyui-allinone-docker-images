@@ -69,7 +69,8 @@ def command(*args):
 
 def environment():
     # 鍵束を使わせない（使えると上のファイルが鍵束へ移され、環境変数を替えても古い認証が残る）
-    return {**os.environ, "PYTHON_KEYRING_BACKEND": "keyring.backends.fail.Keyring", "COLAB_CLI_REQUEST_TIMEOUT": "300"}
+    return {**os.environ, "PYTHON_KEYRING_BACKEND": "keyring.backends.fail.Keyring", "COLAB_CLI_REQUEST_TIMEOUT": "300",
+            "COLAB_CLI_ASSIGN_RETRIES": "0"}  # 空きが無ければ、待たずに次の GPU へ
 
 
 def colab(*args, check=True):
