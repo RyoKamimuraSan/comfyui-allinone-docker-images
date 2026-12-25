@@ -6,7 +6,7 @@
 
 使い方:
     uv run colab/remote.py start wan22|minimax_h3 [--gpu G4 --gpu A100] [--lora 名前.safetensors::https://…]
-    uv run colab/remote.py status
+    uv run colab/remote.py status    （start が途中で切れたときは、これで接続先を受け取れる）
     uv run colab/remote.py stop
 
 start は GPU を G4、A100 の順に試し、ノートブックと同じ手順で準備して、接続先を
@@ -58,6 +58,11 @@ def sign_in():
         "token_uri": config["token_uri"], "scopes": SCOPES}))
 
 
+def redact(text):
+    """CLI の失敗の出力には、ランタイムを操作できる鍵が URL ごと出ることがある。"""
+    return re.sub(r"(token(?:=|%3D|['\"]?\s*:\s*['\"]?))[^&\s'\"]+", r"\1***", text, flags=re.I)
+
+
 def command(*args):
     return [sys.executable, "-m", "colab_cli.cli", *args]
 
@@ -73,7 +78,7 @@ def colab(*args, check=True):
     if "To authorize colab-cli" in result.stderr:
         sys.exit("Google の認証が使えません（取り消しか期限切れ）。colab/auth_setup.ipynb で作り直してください")
     if check and result.returncode:
-        raise RuntimeError(f"colab {args[0]} に失敗\n{(result.stdout + result.stderr)[-2000:]}")
+        raise RuntimeError(f"colab {args[0]} に失敗\n{redact(result.stdout + result.stderr)[-2000:]}")
     return result
 
 
@@ -106,7 +111,7 @@ def allocate(gpus):
         if result.returncode == 0:
             print(f"GPU: {gpu}")
             return
-        print(f"{gpu} は使えませんでした: {(result.stdout + result.stderr).strip().splitlines()[-1]}")
+        print(f"{gpu} は使えませんでした: {redact(result.stdout + result.stderr).strip()[-500:]}")
         # 返事が遅れただけで割り当てられていることがある。残すと課金が続く
         for _, endpoint, _ in sessions():
             if endpoint not in known:
@@ -114,20 +119,44 @@ def allocate(gpus):
     sys.exit("使える GPU がありませんでした")
 
 
-def job(notebook, loras):
+def push_env(loras):
+    """鍵などを渡す。job に書くと、CLI が手元に残す実行の履歴に平文で残る。"""
+    env = {"COMFY_HEADLESS": "1", "COMFY_LORAS": "\n".join(loras)}
+    env |= {name: os.environ[name] for name in ("CIVITAI_API_KEY", "HF_TOKEN") if os.environ.get(name)}
+    path = STATE / "env.json"
+    write_private(path, json.dumps(env))
+    try:
+        colab("upload", "-s", SESSION, str(path), "content/env.json")
+    finally:
+        path.unlink()
+
+
+def job(notebook):
     """ノートブックのコードを1つにまとめる。送り終えれば、こちらが落ちても Colab 側だけで最後まで進む。"""
     cells = json.loads((HERE / f"{notebook}.ipynb").read_text(encoding="utf-8"))["cells"]
     source = "\n\n".join("".join(cell["source"]) for cell in cells if cell["cell_type"] == "code")
-    env = {"COMFY_HEADLESS": "1", "COMFY_LORAS": "\n".join(loras)}
-    env |= {name: os.environ[name] for name in ("CIVITAI_API_KEY", "HF_TOKEN") if os.environ.get(name)}
-    return f"""import os
-os.environ.update({env!r})
+    return f"""import json, os
+with open("/content/env.json") as f:
+    os.environ.update(json.load(f))
+os.remove("/content/env.json")
 if not get_ipython().run_cell({source!r}).success:
     from google.colab import runtime
     print("失敗したので切断します", flush=True)
     runtime.unassign()
     raise SystemExit(1)
 """
+
+
+def receive_connection():
+    """準備が済んでいれば、接続先を受け取って True。"""
+    tmp = STATE / "connection.tmp"
+    write_private(tmp, "")
+    if colab("download", "-s", SESSION, "content/connection.json", str(tmp), check=False).returncode:
+        tmp.unlink(missing_ok=True)
+        return False
+    tmp.chmod(0o600)
+    tmp.replace(CONNECTION)
+    return True
 
 
 def start(notebook, gpus, loras):
@@ -137,16 +166,15 @@ def start(notebook, gpus, loras):
     try:
         allocate(gpus)
         push_units()
+        push_env(loras)
         script = STATE / "job.py"
-        write_private(script, job(notebook, loras))
+        write_private(script, job(notebook))
         write_private(LOG, "")
         with LOG.open("a") as log:
             process = subprocess.Popen(command("exec", "-s", SESSION, "-f", str(script), "--timeout", "0"), env=environment(),
                                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         print("準備中…（記録:", LOG, "）", flush=True)
         deadline = time.time() + START_TIMEOUT
-        tmp = STATE / "connection.tmp"
-        write_private(tmp, "")
         lost = False
         while True:
             if process.poll() is not None and not lost:
@@ -154,18 +182,18 @@ def start(notebook, gpus, loras):
                 lost = True
                 deadline = min(deadline, time.time() + GRACE)
             if time.time() > deadline or lost and not running():
-                raise RuntimeError(f"起動できませんでした\n{LOG.read_text()[-4000:]}")
-            if colab("download", "-s", SESSION, "content/connection.json", str(tmp), check=False).returncode == 0:
+                raise RuntimeError(f"起動できませんでした\n{redact(LOG.read_text())[-4000:]}")
+            if receive_connection():
                 break
             time.sleep(15)
-        script.unlink()  # 鍵を含むので残さない
-        tmp.chmod(0o600)
-        tmp.replace(CONNECTION)
-        push_units()
     except BaseException:
         stop()  # 課金を残さない
         raise
     print("起動しました。接続先:", CONNECTION)
+    try:
+        push_units()  # 使用量が出そろった後の値に直す
+    except RuntimeError as e:
+        print(f"注意: 残高を送れませんでした。始めの見積もりで続けます\n{e}")
 
 
 def status():
@@ -178,14 +206,18 @@ def status():
     print(f"ユニット: 残り {balance:.1f}、1時間に {rate:.1f}" + (f"（約{balance / rate:.1f}時間）" if rate else ""))
     if any(name == SESSION for name, _, _ in found):
         push_units()
+        if CONNECTION.exists() or receive_connection():  # start が途中で切れていても、ここで受け取れる
+            print("接続先:", CONNECTION)
+        else:
+            print("まだ準備中です")
         if LOG.exists():
-            print("--- 記録の終わり\n" + LOG.read_text()[-1500:])
+            print("--- 記録の終わり\n" + redact(LOG.read_text())[-1500:])
 
 
 def stop(endpoint=None):
-    for path in (CONNECTION, STATE / "job.py"):
-        path.unlink(missing_ok=True)
     target = endpoint or SESSION
+    if target == SESSION:
+        CONNECTION.unlink(missing_ok=True)
     if any(target in (name, place) for name, place, _ in sessions()):
         colab("stop", "-s", target)
     left = sessions()

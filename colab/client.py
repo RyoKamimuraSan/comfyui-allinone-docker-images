@@ -132,6 +132,8 @@ def main():
         sys.exit(str(e))
     except urllib.error.HTTPError as e:
         sys.exit(f"HTTP {e.code}: {e.read().decode(errors='replace')[:3000]}")
+    except OSError as e:
+        sys.exit(f"接続できません（ランタイムが切断されたかもしれません）: {e}")
 
 
 if __name__ == "__main__":

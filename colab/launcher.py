@@ -31,6 +31,7 @@ UNRESPONSIVE_MINUTES = 30
 CLOSING_FILE = RUN / "comfyui.closing"
 # 残高が尽きると、Colab は出力の保存を待たずに切断しうる。残り時間（分）がこれを切ったら順に畳む
 CU_CLOSE, CU_CLEAR, CU_FORCE = 60, 20, 5  # 新しい生成を断る → 待ちを取り消す → 生成中でも切断する
+FETCH_GRACE = 10 * 60  # Drive に残らないとき、最後の生成物を client.py が受け取り終えるまで待つ秒数
 CLOUDFLARED_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
 HEADLESS = os.environ.get("COMFY_HEADLESS") == "1"
 UNITS_FILE = Path("/content/units.json")  # remote.py が書く残高
@@ -440,7 +441,7 @@ def _clear_pending():
     urllib.request.urlopen(request, timeout=30).close()
 
 
-def _units_run_out(running, pending, known):
+def _units_run_out(running, pending, known, idle_seconds=0):
     """ユニットの残り時間に合わせて畳む。もう切断してよければ True。
 
     known が偽なら件数は前に読めたときの物で、空とは決めつけない。
@@ -462,7 +463,7 @@ def _units_run_out(running, pending, known):
         _clear_pending()
         print(f"残り約{minutes:.0f}分なので、待ちの{pending}件を取り消しました。生成中の物を終えたら切断します")
         return False
-    return known and not (running or pending)
+    return known and not (running or pending) and (not HEADLESS or idle_seconds > FETCH_GRACE)
 
 
 def watch(idle_minutes=30):
@@ -502,7 +503,7 @@ def watch(idle_minutes=30):
         if _units and (CLOSING_FILE.exists() or time.time() >= next_units):
             next_units = time.time() + 60
             try:
-                run_out = _units_run_out(running, pending, known)
+                run_out = _units_run_out(running, pending, known, time.time() - last_busy)
             except OSError:  # ComfyUI が返事をしない。次の回でやり直す
                 run_out = False
             if run_out:
