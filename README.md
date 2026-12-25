@@ -64,6 +64,22 @@ The following directories are automatically linked to `/storage` for persistence
 Pick a GPU and run all cells to get a token-protected Cloudflare tunnel URL. Outputs and workflows are kept on Google Drive, in the folder set by the Colab secret `COMFY_DRIVE_FOLDER` (default `ComfyUI`).
 Paid compute units are required: Colab's free tier does not allow working primarily through a web UI.
 
+### Start and stop from the cloud
+
+`colab/remote.py` (uses the official [google-colab-cli](https://github.com/googlecolab/google-colab-cli); Linux / macOS) starts and stops the runtime without a browser.
+
+1. Once, create a credential with [auth_setup.ipynb](https://colab.research.google.com/github/RyoKamimuraSan/comfyui-allinone-docker-images/blob/main/colab/auth_setup.ipynb) and register it as the environment variable `COLAB_REFRESH_TOKEN`. It only covers operating Colab and seeing your email address.
+2. Start, generate, stop:
+
+```bash
+uv run colab/remote.py start wan22        # G4, then A100. Writes ~/.config/comfy-colab/connection.json
+python colab/client.py ~/.config/comfy-colab/connection.json run workflow_api.json --image in.png --out outputs
+uv run colab/remote.py status             # runtimes and remaining compute units
+uv run colab/remote.py stop
+```
+
+Google Drive is not mounted in this mode, so fetch the results with `--out`. Anything not fetched is lost when the runtime stops.
+
 ---
 
 ## RunPod

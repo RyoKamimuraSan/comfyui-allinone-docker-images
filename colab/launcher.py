@@ -1,6 +1,8 @@
 """Google Colab で ComfyUI を動かす。colab/*.ipynb から使う。
 
 ノートブックには設定とモデルの一覧だけを書き、手順はここに置く。
+colab/remote.py から起動したとき（COMFY_HEADLESS=1）は、ブラウザの許可が要る物（シークレット・Drive・
+残高の読み取り）を使わず、環境変数と remote.py が置くファイルで受け渡す。
 カスタムノードの一覧（custom-nodes/common.txt）とワークフローは Docker イメージと同じ物を使う。
 """
 import json
@@ -30,14 +32,17 @@ CLOSING_FILE = RUN / "comfyui.closing"
 # 残高が尽きると、Colab は出力の保存を待たずに切断しうる。残り時間（分）がこれを切ったら順に畳む
 CU_CLOSE, CU_CLEAR, CU_FORCE = 60, 20, 5  # 新しい生成を断る → 待ちを取り消す → 生成中でも切断する
 CLOUDFLARED_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
+HEADLESS = os.environ.get("COMFY_HEADLESS") == "1"
+UNITS_FILE = Path("/content/units.json")  # remote.py が書く残高
+CONNECTION_FILE = Path("/content/connection.json")  # remote.py が読む接続先
 # Colab に入っている CUDA 版を使い続ける（ノードの依存で入れ替わると GPU が使えなくなる）
 KEEP = ("torch", "torchvision", "torchaudio")
 
 _comfy = None
 _tunnel = None
-_units = None  # Units。残高を読めないときは None
+_units = None  # Units か UnitsFile。残高を読めないときは None
 _secrets = {}
-_connection = None  # 接続先を書いた Drive のファイル
+_connection = None  # 接続先を書いたファイル
 
 
 def _run(cmd, **kw):
@@ -49,6 +54,8 @@ def _run(cmd, **kw):
 
 def _secret(name):
     """Colab の「シークレット」（左の鍵の印）から読む。無ければ空。"""
+    if HEADLESS:
+        return os.environ.get(name, "")
     from google.colab import userdata
     if name in _secrets:
         return _secrets[name]
@@ -106,6 +113,9 @@ class Units:
             self.read()
         except Exception as e:
             print(f"注意: ユニットの残高を読めないので見積もりで続けます（{type(e).__name__}）")
+        return self._left()
+
+    def _left(self):
         if self.balance <= 0:
             return 0
         if self.rate <= 0:
@@ -113,9 +123,24 @@ class Units:
         return self.balance / self.rate * 60 - (time.time() - self.read_at) / 60
 
 
+class UnitsFile(Units):
+    """remote.py が置いた残高から見積もる。Google の認証をこのランタイムに渡さないため。"""
+
+    def __init__(self):
+        self.read()
+
+    def read(self):
+        info = json.loads(UNITS_FILE.read_text())
+        self.balance, self.rate, self.read_at = info["balance"], info["rate"], info["read_at"]
+
+
 def sign_in(save_to_drive=True):
     """人の許可が要る物を先に全部済ませる（長いダウンロードの後で人を待たないため）。"""
     global _units
+    if HEADLESS:
+        _units = UnitsFile()
+        _check_units()
+        return
     _secrets.clear()
     for name in ("COMFY_DRIVE_FOLDER", "CIVITAI_API_KEY", "HF_TOKEN"):
         _secret(name)
@@ -130,6 +155,10 @@ def sign_in(save_to_drive=True):
         _units = None
         print(f"注意: ユニットの残高を読めません（{type(e).__name__}: {e}）。残高による自動の終了は働きません")
         return
+    _check_units()
+
+
+def _check_units():
     minutes = _units.minutes()
     print(f"ユニット: 残り {_units.balance:.1f}、1時間に {_units.rate:.1f}" + (f"（約{minutes / 60:.1f}時間）" if _units.rate > 0 else ""))
     if minutes < CU_CLOSE:
@@ -329,8 +358,12 @@ def start(workflows, save_to_drive=True, tunnel=False, extra_args=()):
     保存先は、シークレット COMFY_DRIVE_FOLDER（マイドライブの中のパス）。無ければ ComfyUI。
     トンネルを使うときは、クラウドの Claude（colab/client.py）が読めるよう、接続先を
     保存先の connection.json に書く。鍵は起動のたびに変わり、終了で消す。
+    remote.py からのときは、Drive に繋がず（生成物は client.py が受け取る）、必ずトンネルを使う。
     """
     global _comfy, _connection
+    if HEADLESS:
+        save_to_drive, tunnel = False, True
+        add_loras(os.environ.get("COMFY_LORAS", ""))
     _stop("cloudflared", _tunnel)
     _stop("comfyui", _comfy)
     if _connection:
@@ -352,6 +385,8 @@ def start(workflows, save_to_drive=True, tunnel=False, extra_args=()):
         for link in (APP / "output", flows):
             if link.is_symlink():
                 link.unlink()
+        if HEADLESS:
+            _connection = CONNECTION_FILE
     flows.mkdir(parents=True, exist_ok=True)
     for folder in workflows:
         for src in (REPO / "workflows" / folder).glob("*.json"):
@@ -381,9 +416,12 @@ def start(workflows, save_to_drive=True, tunnel=False, extra_args=()):
         if _status(headers=tunnel_header) != 403 or _status(headers={**tunnel_header, "X-Comfy-Token": token}) != 200:
             raise RuntimeError(f"鍵の確認が効いていないため、トンネルは作りません（{LOG} を見てください）")
         url = _start_tunnel()
-        print(f"\nComfyUI（ブラウザ・relay.py 共通。鍵つきなので人に渡さない）:\n{url}/?token={token}\n")
-        if save_to_drive:
-            _connection.write_text(json.dumps({"url": url, "token": token, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
+        if not HEADLESS:  # remote.py の記録に鍵を残さない
+            print(f"\nComfyUI（ブラウザ・relay.py 共通。鍵つきなので人に渡さない）:\n{url}/?token={token}\n")
+        if _connection:
+            tmp = _connection.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"url": url, "token": token, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
+            tmp.replace(_connection)
     else:
         from google.colab import output
         print("\nComfyUI を開く:")
@@ -482,9 +520,9 @@ def shutdown():
     from google.colab import drive, runtime
     _stop("cloudflared", _tunnel)
     _stop("comfyui", _comfy)
+    if _connection:
+        _connection.unlink(missing_ok=True)
     if DRIVE.exists():
-        if _connection:
-            _connection.unlink(missing_ok=True)
         try:
             drive.flush_and_unmount()
         except Exception as e:
