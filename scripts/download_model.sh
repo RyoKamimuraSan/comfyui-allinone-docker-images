@@ -43,6 +43,23 @@ if [ -f "$filepath" ]; then
 fi
 
 echo "[DOWNLOAD] $filename"
+
+# HF_DOWNLOADER=hf のとき、Hugging Face の物は hf download（hf-xet の高速転送）で取る。
+# 既定は aria2c。hf が無い・URL が resolve の形でない・失敗したときも aria2c に落ちる
+hf_re='^https://huggingface\.co/([^/]+/[^/]+)/resolve/([^/]+)/([^?]+)'
+if [ "${HF_DOWNLOADER:-aria2c}" = "hf" ] && command -v hf >/dev/null 2>&1 && [[ "$url" =~ $hf_re ]]; then
+    hf_tmp="$outdir/.hf-tmp-$$-$RANDOM"
+    if HF_XET_HIGH_PERFORMANCE=1 hf download "${BASH_REMATCH[1]}" "${BASH_REMATCH[3]}" \
+            --revision "${BASH_REMATCH[2]}" --local-dir "$hf_tmp" >/dev/null \
+        && mv "$hf_tmp/${BASH_REMATCH[3]}" "$filepath"; then
+        rm -rf "$hf_tmp"
+        echo "[OK] Downloaded (hf): $filename"
+        exit 0
+    fi
+    rm -rf "$hf_tmp"
+    echo "[WARN] hf download failed, falling back to aria2c: $filename"
+fi
+
 if aria2c -x16 -s16 -k1M \
     --connect-timeout=60 \
     --timeout=600 \

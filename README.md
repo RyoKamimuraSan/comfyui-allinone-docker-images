@@ -107,6 +107,7 @@ Put `export` lines before the `curl` line. Model URLs (`<TYPE>_URLS`), `CIVITAI_
 | `COMFY_TOKEN` | Key for the public URL (16+ characters). Otherwise one is generated per launch in `~/.packet-logs/comfy-token` | generated |
 | `COMFY_AUTH` | `off` removes the key check (anyone can use the public URL) | `on` |
 | `EXTRA_<TYPE>_URLS` | Adds to the default model list (e.g. `EXTRA_LORA_URLS`; `<TYPE>_URLS` replaces the list). Pass `CIVITAI_API_KEY` too for Civitai URLs | unset |
+| `HF_DOWNLOADER` | How Hugging Face models are fetched: `hf` uses `hf download` (hf-xet high-performance transfer), `aria2c` is the previous behavior. Civitai and others always use aria2c | `hf` |
 | `SKIP_MODELS` | `1` skips model downloads | unset |
 | `ENABLE_JUPYTER` | `true` starts JupyterLab on 8888 (token from `JUPYTER_TOKEN`, otherwise created in `~/.packet-logs/jupyter-token`) | `false` |
 | `TORCH_PACKAGES` / `TORCH_INDEX_URL` | PyTorch version and index | `torch==2.11.0` etc. / cu128 (same as packet.ai's official ComfyUI recipe) |

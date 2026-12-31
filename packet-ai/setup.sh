@@ -17,6 +17,7 @@
 #   CIVITAI_API_KEY HF_TOKEN EXTRA_CUSTOM_NODE_URLS
 #   <種類>_URLS（Dockerfile の ENV と同じ名前。一覧を置き換える） EXTRA_<種類>_URLS（一覧に足す。例: EXTRA_LORA_URLS）
 #   COMFY_TOKEN（公開 URL の鍵。無ければ ~/.packet-logs/comfy-token に作る） COMFY_AUTH=off（鍵を外す）
+#   HF_DOWNLOADER（既定 hf。aria2c にすると Hugging Face も aria2c で取る）
 #   SKIP_MODELS=1（モデルを取らない） ENABLE_JUPYTER=true（JupyterLab も 8888 で立てる）
 #   TORCH_PACKAGES / TORCH_INDEX_URL（既定は packet.ai の公式レシピと同じ torch 2.11.0 + cu128）
 set -euo pipefail
@@ -173,6 +174,9 @@ while IFS=$'\t' read -r name value; do
         export "$name=${!name} ${!extra}"
     fi
 done < <(python "$REPO_DIR/packet-ai/dockerfile_env.py" "$DOCKERFILE")
+
+# Hugging Face の物は hf download（hf-xet の高速転送）で取る。civitai などは aria2c のまま
+export HF_DOWNLOADER="${HF_DOWNLOADER:-hf}"
 
 step "6/6 起動"
 # 公開したポートは誰でも届くので、GPU の外からの要求には鍵を求める（COMFY_AUTH=off で外せる）
