@@ -13,6 +13,7 @@ A Docker image for easy ComfyUI deployment with automatic model downloading and 
 
 - Paperspace Notebooks
 - RunPod
+- packet.ai (setup script)
 - Local Docker
 
 **Docker Hub**: [ryokamimurasan](https://hub.docker.com/u/ryokamimurasan)
@@ -57,6 +58,74 @@ The following directories are automatically linked to `/storage` for persistence
 ## RunPod
 
 Tested and confirmed working on RunPod. Uses `/workspace` for storage persistence with the same features as Paperspace.
+
+---
+
+## packet.ai
+
+packet.ai does not let you pick your own Docker image (GPUs boot from the operator's fixed image, and Docker does not run inside). Use `packet-ai/setup.sh` instead: it builds the same contents inside a running GPU. It reads the same node lists (`custom-nodes/`) and model lists (the ENV in `Dockerfile.<image>`) as the Docker images.
+
+> Verified on a real GPU: anima-wan22 on an RTX PRO 6000 (torch 2.11.0+cu128) — setup, key check, Anima image and Wan2.2 i2v generation. minimax-h3 is not yet verified on a real GPU. Pasting the line into the dashboard's Terminal tab also works.
+
+### Usage
+
+Paste one line into **Custom script** in Launch GPU (or run it in the terminal of a running GPU).
+
+```bash
+# Anima image + Wan2.2 I2V
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- anima-wan22
+
+# Anima image + MiniMax H3
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- minimax-h3
+```
+
+Setup runs in the background. Follow it with `tail -f ~/.packet-logs/setup.log`; it ends with a `SETUP_COMPLETE` line. The ComfyUI log is `~/.packet-logs/comfyui.log`.
+
+### Access
+
+ComfyUI listens on port **8188**.
+
+- GPU card → **Exposed Services** → **Expose Port** (Port `8188`, Protocol `TCP`, Service Type `HTTP`). Requests from outside the GPU need a key (`cat ~/.packet-logs/comfy-token`). Open `http://<public URL>/?token=<key>` in a browser, or send the header `X-Comfy-Token: <key>` from API clients. The key is not in this repository; it is generated per GPU
+- For private use, tunnel over SSH: `ssh -p <port> -L 8188:localhost:8188 ubuntu@<host>` → `http://localhost:8188`
+
+### Storage and cost
+
+| Persistent Storage at launch | Behavior |
+|------|------|
+| None | No extra charge. Everything is lost when the GPU is terminated; models download again next time |
+| Volume | Models, outputs and workflows stay in `/workspace` (`models/`, `output/`, `workflow/`). The volume is billed until you delete it |
+
+ComfyUI and its Python environment live in `/app` (local disk), so run the same line again after recreating a GPU (models that are still there are not downloaded again). A stopped GPU is still billed; terminate it when you are done.
+
+### Settings
+
+Put `export` lines before the `curl` line. Model URLs (`<TYPE>_URLS`), `CIVITAI_API_KEY`, `HF_TOKEN`, `EXTRA_CUSTOM_NODE_URLS` and `COMFYUI_EXTRA_ARGS` work as in "Environment Variables" below.
+
+| Variable | Description | Default |
+|------|------|------|
+| `COMFYUI_PORT` | ComfyUI port | `8188` |
+| `COMFY_TOKEN` | Key for the public URL. **Normally leave it unset** (one is generated per launch in `~/.packet-logs/comfy-token`). If set, 16+ alphanumerics (`-` `_` allowed); any other value is ignored and a key is generated | generated |
+| `COMFY_TOKEN_SHA256` | sha256 (64 hex characters) of a key chosen by an external tool. That key is accepted without ever being sent to the GPU; the key generated on the GPU still works. Setup stops if the value is malformed | unset |
+| `COMFY_AUTH` | `off` removes the key check (anyone can use the public URL) | `on` |
+| `EXTRA_<TYPE>_URLS` | Adds to the default model list (e.g. `EXTRA_LORA_URLS`; `<TYPE>_URLS` replaces the list). Pass `CIVITAI_API_KEY` too for Civitai URLs | unset |
+| `HF_DOWNLOADER` | How Hugging Face models are fetched: `hf` uses `hf download` (hf-xet high-performance transfer), `aria2c` is the previous behavior. Civitai and others always use aria2c | `hf` |
+| `SKIP_MODELS` | `1` skips model downloads | unset |
+| `ENABLE_JUPYTER` | `true` starts JupyterLab on 8888 (token from `JUPYTER_TOKEN`, otherwise created in `~/.packet-logs/jupyter-token`) | `false` |
+| `TORCH_PACKAGES` / `TORCH_INDEX_URL` | PyTorch version and index | `torch==2.11.0` etc. / cu128 (same as packet.ai's official ComfyUI recipe) |
+
+### Example: try Wan2.2 in fp16 (80GB+ VRAM)
+
+On an RTX PRO 6000 (96GB) or similar, the fp16 Wan2.2 models (high and low, 28.6GB each) and text encoder (11.4GB) fit instead of fp8. Adding them with `EXTRA_` keeps the fp8 files, so both can be compared on the same GPU (about 69GB more to download).
+
+```bash
+export EXTRA_DIFFUSION_MODEL_URLS="\
+wan2.2_i2v_high_noise_14B_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp16.safetensors \
+wan2.2_i2v_low_noise_14B_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp16.safetensors"
+export EXTRA_TEXT_ENCODER_URLS="umt5_xxl_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp16.safetensors"
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- anima-wan22
+```
+
+The bundled `wan22_i2v_H8L4.json` points at the fp8 file names; pick the fp16 files in the two diffusion model loaders and the text encoder loader. fp16 behavior and the quality difference are not verified yet.
 
 ---
 

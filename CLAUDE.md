@@ -24,6 +24,10 @@ ComfyUI を Docker で簡単にデプロイするためのイメージ。Papersp
 │   ├── download_models.sh        # 複数モデルダウンロード (バックグラウンド)
 │   ├── build_custom_nodes.sh     # ビルド時に custom-nodes/*.txt のノードを入れる
 │   └── install_custom_nodes.sh   # 起動時に EXTRA_CUSTOM_NODE_URLS のノードを入れる
+├── packet-ai/
+│   ├── setup.sh                  # packet.ai 用（Docker イメージを指定できないので、GPU の中で同じ中身を組み立てる）
+│   ├── dockerfile_env.py         # Dockerfile の ENV からモデルの一覧を読む（setup.sh が使う）
+│   └── gate/                     # 公開ポートからの要求に鍵を求める ComfyUI 拡張（setup.sh が custom_nodes に置く）
 └── README.md
 ```
 
@@ -95,3 +99,10 @@ docker run --gpus all -p 6006:6006 -p 8888:8888 comfyui-allinone /app/start-pape
 | HF_TOKEN | Hugging Face のゲート付きリポジトリからのダウンロード認証 |
 | LATENT_UPSCALE_URLS | 潜在アップスケーラー URL |
 | COMFYUI_EXTRA_ARGS | ComfyUI 追加起動オプション (例: `--fp8_e4m3fn-unet --fp8_e4m3fn-text-enc`) |
+
+## packet.ai
+
+packet.ai は自前の Docker イメージを使えない。`packet-ai/setup.sh <イメージ名>` が、ノードの一覧（`custom-nodes/`）とモデルの一覧（`Dockerfile.<イメージ名>` の ENV）を読んで同じ中身を組み立てる。
+- `scripts/` の補助スクリプト（`build_custom_nodes.sh`・`download_models.sh` など）をそのまま呼ぶ。引数や `/app` の前提を変えたら `setup.sh` も確かめる
+- Dockerfile の `RUN` に足したイメージ特有の後始末（例: anima-wan22 の AlekPet）は `setup.sh` にも足す
+- モデルの ENV は `ENV 名前="..."` の形を保つ（`dockerfile_env.py` が読む）

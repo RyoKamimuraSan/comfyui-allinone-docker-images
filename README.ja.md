@@ -13,6 +13,7 @@ ComfyUI を簡単にデプロイできる Docker イメージ。モデルの自�
 
 - Paperspace Notebooks
 - RunPod
+- packet.ai（セットアップスクリプト）
 - ローカル Docker
 
 **Docker Hub**: [ryokamimurasan](https://hub.docker.com/u/ryokamimurasan)
@@ -57,6 +58,74 @@ Paperspace モードでは自動的に有効化されます。15分ごとにビ�
 ## RunPod
 
 RunPod での動作を確認済み。`/workspace` でストレージが永続化され、Paperspace と同様の機能が使えます。
+
+---
+
+## packet.ai
+
+packet.ai は自前の Docker イメージを指定できません（GPU は運営の固定イメージで立ち、中で Docker も動きません）。代わりに、起動した GPU の中でイメージと同じ中身を組み立てる `packet-ai/setup.sh` を使います。ノードの一覧（`custom-nodes/`）とモデルの一覧（`Dockerfile.<イメージ名>` の ENV）は Docker イメージと同じ物を読みます。
+
+> 実機での確認：anima-wan22 は RTX PRO 6000（torch 2.11.0+cu128）で、導入・鍵・Anima の画像・Wan2.2 i2v の生成まで通っています。minimax-h3 は実機では未確認です。準備は管理画面の Terminal タブに貼っても動きます。
+
+### 使い方
+
+Launch GPU の **Custom script** に1行貼ります（起動済みの GPU なら、ターミナルで同じ行を流す）。
+
+```bash
+# Anima 画像 + Wan2.2 I2V
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- anima-wan22
+
+# Anima 画像 + MiniMax H3
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- minimax-h3
+```
+
+セットアップは裏で進みます。進み具合は `tail -f ~/.packet-logs/setup.log`、終わりは `SETUP_COMPLETE` の行。ComfyUI のログは `~/.packet-logs/comfyui.log`。
+
+### アクセス
+
+ComfyUI はポート **8188** で待ちます。
+
+- ダッシュボードの GPU カード → **Exposed Services** → **Expose Port**（Port `8188`・Protocol `TCP`・Service Type `HTTP`）。GPU の外からの要求には鍵が要ります（鍵は `cat ~/.packet-logs/comfy-token`）。ブラウザは `http://<公開URL>/?token=<鍵>` で開き、API は ヘッダ `X-Comfy-Token: <鍵>` を付けます。鍵はリポジトリには無く、GPU ごとに作ります
+- 自分だけで使うなら SSH で引く：`ssh -p <port> -L 8188:localhost:8188 ubuntu@<host>` → `http://localhost:8188`
+
+### ストレージと料金
+
+| 起動時の Persistent Storage | 動き |
+|------|------|
+| なし | 追加料金なし。GPU を終了すると全部消え、次回はモデルも取り直す |
+| ボリュームあり | モデル・出力・ワークフローが `/workspace`（`models/`・`output/`・`workflow/`）に残る。ボリュームは削除するまで課金 |
+
+ComfyUI 本体と Python の環境は `/app`（ローカルディスク）に置くので、GPU を作り直したら同じ1行をもう一度流します（モデルが残っていれば取り直しません）。GPU は「停止」でも課金が続くので、使い終わったら終了（terminate）します。
+
+### 設定
+
+`curl` の行の前に `export` で書きます。モデルの URL（`<種類>_URLS`）・`CIVITAI_API_KEY`・`HF_TOKEN`・`EXTRA_CUSTOM_NODE_URLS`・`COMFYUI_EXTRA_ARGS` は下の「環境変数」と同じです。
+
+| 変数 | 説明 | 既定 |
+|------|------|------|
+| `COMFYUI_PORT` | ComfyUI のポート | `8188` |
+| `COMFY_TOKEN` | 公開 URL の鍵。**ふつうは指定しない**（起動ごとに作り `~/.packet-logs/comfy-token` に置く）。指定するなら 16 文字以上の英数字（`-` `_` 可）。合わない値は使わず、作り直す | 自動で作る |
+| `COMFY_TOKEN_SHA256` | 外の道具が決めた鍵の sha256（16 進 64 文字）。鍵そのものを GPU に渡さずに、その鍵でも通す。GPU の中で作る鍵も今までどおり使える。形が違えばセットアップを止める | なし |
+| `COMFY_AUTH` | `off` で鍵を外す（公開 URL が誰でも使えるようになる） | `on` |
+| `EXTRA_<種類>_URLS` | 既定のモデルの一覧に足す（例: `EXTRA_LORA_URLS`。`<種類>_URLS` は一覧を置き換える）。Civitai の URL は `CIVITAI_API_KEY` も渡す | なし |
+| `HF_DOWNLOADER` | Hugging Face のモデルの取り方。`hf` は `hf download`（hf-xet の高速転送）、`aria2c` は従来どおり。Civitai などは常に aria2c | `hf` |
+| `SKIP_MODELS` | `1` でモデルを取らない | なし |
+| `ENABLE_JUPYTER` | `true` で JupyterLab を 8888 に立てる（トークンは `JUPYTER_TOKEN`、無ければ `~/.packet-logs/jupyter-token` に作る） | `false` |
+| `TORCH_PACKAGES` / `TORCH_INDEX_URL` | PyTorch の版と取得元 | `torch==2.11.0` ほか / cu128（packet.ai の公式 ComfyUI レシピと同じ） |
+
+### 例: Wan2.2 を fp16 で試す（VRAM 80GB 以上）
+
+RTX PRO 6000（96GB）などでは、fp8 の代わりに fp16 の Wan2.2（high・low 各 28.6GB）とテキストエンコーダー（11.4GB）が載ります。`EXTRA_` で足すと fp8 も残るので、同じ GPU で比べられます（追加で約 69GB 取ります）。
+
+```bash
+export EXTRA_DIFFUSION_MODEL_URLS="\
+wan2.2_i2v_high_noise_14B_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp16.safetensors \
+wan2.2_i2v_low_noise_14B_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp16.safetensors"
+export EXTRA_TEXT_ENCODER_URLS="umt5_xxl_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp16.safetensors"
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- anima-wan22
+```
+
+同梱の `wan22_i2v_H8L4.json` は fp8 のファイル名を指しているので、拡散モデル2つとテキストエンコーダーの読み込みノードで fp16 のファイルを選び直します。fp16 での動作と画質の差は未確認です。
 
 ---
 
