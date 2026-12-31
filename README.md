@@ -13,6 +13,7 @@ A Docker image for easy ComfyUI deployment with automatic model downloading and 
 
 - Paperspace Notebooks
 - RunPod
+- packet.ai (setup script; not yet verified on a real GPU)
 - Local Docker
 
 **Docker Hub**: [ryokamimurasan](https://hub.docker.com/u/ryokamimurasan)
@@ -57,6 +58,55 @@ The following directories are automatically linked to `/storage` for persistence
 ## RunPod
 
 Tested and confirmed working on RunPod. Uses `/workspace` for storage persistence with the same features as Paperspace.
+
+---
+
+## packet.ai
+
+packet.ai does not let you pick your own Docker image (GPUs boot from the operator's fixed image, and Docker does not run inside). Use `packet-ai/setup.sh` instead: it builds the same contents inside a running GPU. It reads the same node lists (`custom-nodes/`) and model lists (the ENV in `Dockerfile.<image>`) as the Docker images.
+
+> Not yet verified on a real packet.ai GPU. It was written from packet.ai's public dashboard source and docs, and checked up to ComfyUI startup on a Linux machine without a GPU.
+
+### Usage
+
+Paste one line into **Custom script** in Launch GPU (or run it in the terminal of a running GPU).
+
+```bash
+# Anima image + Wan2.2 I2V
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- anima-wan22
+
+# Anima image + MiniMax H3
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- minimax-h3
+```
+
+Setup runs in the background. Follow it with `tail -f ~/.packet-logs/setup.log`; it ends with a `SETUP_COMPLETE` line. The ComfyUI log is `~/.packet-logs/comfyui.log`.
+
+### Access
+
+ComfyUI listens on port **8188**.
+
+- GPU card → **Exposed Services** → **Expose Port** (Port `8188`, Protocol `TCP`, Service Type `HTTP`). **Anyone can open the resulting URL without authentication**
+- For private use, tunnel over SSH: `ssh -p <port> -L 8188:localhost:8188 ubuntu@<host>` → `http://localhost:8188`
+
+### Storage and cost
+
+| Persistent Storage at launch | Behavior |
+|------|------|
+| None | No extra charge. Everything is lost when the GPU is terminated; models download again next time |
+| Volume | Models, outputs and workflows stay in `/workspace` (`models/`, `output/`, `workflow/`). The volume is billed until you delete it |
+
+ComfyUI and its Python environment live in `/app` (local disk), so run the same line again after recreating a GPU (models that are still there are not downloaded again). A stopped GPU is still billed; terminate it when you are done.
+
+### Settings
+
+Put `export` lines before the `curl` line. Model URLs (`<TYPE>_URLS`), `CIVITAI_API_KEY`, `HF_TOKEN`, `EXTRA_CUSTOM_NODE_URLS` and `COMFYUI_EXTRA_ARGS` work as in "Environment Variables" below.
+
+| Variable | Description | Default |
+|------|------|------|
+| `COMFYUI_PORT` | ComfyUI port | `8188` |
+| `SKIP_MODELS` | `1` skips model downloads | unset |
+| `ENABLE_JUPYTER` | `true` starts JupyterLab on 8888 (token from `JUPYTER_TOKEN`, otherwise created in `~/.packet-logs/jupyter-token`) | `false` |
+| `TORCH_PACKAGES` / `TORCH_INDEX_URL` | PyTorch version and index | `torch==2.11.0` etc. / cu128 (same as packet.ai's official ComfyUI recipe) |
 
 ---
 

@@ -13,6 +13,7 @@ ComfyUI を簡単にデプロイできる Docker イメージ。モデルの自�
 
 - Paperspace Notebooks
 - RunPod
+- packet.ai（セットアップスクリプト。実機は未確認）
 - ローカル Docker
 
 **Docker Hub**: [ryokamimurasan](https://hub.docker.com/u/ryokamimurasan)
@@ -57,6 +58,55 @@ Paperspace モードでは自動的に有効化されます。15分ごとにビ�
 ## RunPod
 
 RunPod での動作を確認済み。`/workspace` でストレージが永続化され、Paperspace と同様の機能が使えます。
+
+---
+
+## packet.ai
+
+packet.ai は自前の Docker イメージを指定できません（GPU は運営の固定イメージで立ち、中で Docker も動きません）。代わりに、起動した GPU の中でイメージと同じ中身を組み立てる `packet-ai/setup.sh` を使います。ノードの一覧（`custom-nodes/`）とモデルの一覧（`Dockerfile.<イメージ名>` の ENV）は Docker イメージと同じ物を読みます。
+
+> 実機では未確認です。公開されている packet.ai の管理画面のソースとドキュメントをもとに作り、GPU の無い Linux で ComfyUI の起動までを確かめています。
+
+### 使い方
+
+Launch GPU の **Custom script** に1行貼ります（起動済みの GPU なら、ターミナルで同じ行を流す）。
+
+```bash
+# Anima 画像 + Wan2.2 I2V
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- anima-wan22
+
+# Anima 画像 + MiniMax H3
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- minimax-h3
+```
+
+セットアップは裏で進みます。進み具合は `tail -f ~/.packet-logs/setup.log`、終わりは `SETUP_COMPLETE` の行。ComfyUI のログは `~/.packet-logs/comfyui.log`。
+
+### アクセス
+
+ComfyUI はポート **8188** で待ちます。
+
+- ダッシュボードの GPU カード → **Exposed Services** → **Expose Port**（Port `8188`・Protocol `TCP`・Service Type `HTTP`）。出てくる URL は**認証なしで誰でも開けます**
+- 自分だけで使うなら SSH で引く：`ssh -p <port> -L 8188:localhost:8188 ubuntu@<host>` → `http://localhost:8188`
+
+### ストレージと料金
+
+| 起動時の Persistent Storage | 動き |
+|------|------|
+| なし | 追加料金なし。GPU を終了すると全部消え、次回はモデルも取り直す |
+| ボリュームあり | モデル・出力・ワークフローが `/workspace`（`models/`・`output/`・`workflow/`）に残る。ボリュームは削除するまで課金 |
+
+ComfyUI 本体と Python の環境は `/app`（ローカルディスク）に置くので、GPU を作り直したら同じ1行をもう一度流します（モデルが残っていれば取り直しません）。GPU は「停止」でも課金が続くので、使い終わったら終了（terminate）します。
+
+### 設定
+
+`curl` の行の前に `export` で書きます。モデルの URL（`<種類>_URLS`）・`CIVITAI_API_KEY`・`HF_TOKEN`・`EXTRA_CUSTOM_NODE_URLS`・`COMFYUI_EXTRA_ARGS` は下の「環境変数」と同じです。
+
+| 変数 | 説明 | 既定 |
+|------|------|------|
+| `COMFYUI_PORT` | ComfyUI のポート | `8188` |
+| `SKIP_MODELS` | `1` でモデルを取らない | なし |
+| `ENABLE_JUPYTER` | `true` で JupyterLab を 8888 に立てる（トークンは `JUPYTER_TOKEN`、無ければ `~/.packet-logs/jupyter-token` に作る） | `false` |
+| `TORCH_PACKAGES` / `TORCH_INDEX_URL` | PyTorch の版と取得元 | `torch==2.11.0` ほか / cu128（packet.ai の公式 ComfyUI レシピと同じ） |
 
 ---
 
