@@ -13,7 +13,7 @@ ComfyUI を簡単にデプロイできる Docker イメージ。モデルの自�
 
 - Paperspace Notebooks
 - RunPod
-- packet.ai（セットアップスクリプト。実機は未確認）
+- packet.ai（セットアップスクリプト）
 - ローカル Docker
 
 **Docker Hub**: [ryokamimurasan](https://hub.docker.com/u/ryokamimurasan)
@@ -65,7 +65,7 @@ RunPod での動作を確認済み。`/workspace` でストレージが永続化
 
 packet.ai は自前の Docker イメージを指定できません（GPU は運営の固定イメージで立ち、中で Docker も動きません）。代わりに、起動した GPU の中でイメージと同じ中身を組み立てる `packet-ai/setup.sh` を使います。ノードの一覧（`custom-nodes/`）とモデルの一覧（`Dockerfile.<イメージ名>` の ENV）は Docker イメージと同じ物を読みます。
 
-> 実機では未確認です。公開されている packet.ai の管理画面のソースとドキュメントをもとに作り、GPU の無い Linux で ComfyUI の起動までを確かめています。
+> 実機での確認：anima-wan22 は RTX PRO 6000（torch 2.11.0+cu128）で、導入・鍵・Anima の画像・Wan2.2 i2v の生成まで通っています。minimax-h3 は実機では未確認です。準備は管理画面の Terminal タブに貼っても動きます。
 
 ### 使い方
 
@@ -111,6 +111,20 @@ ComfyUI 本体と Python の環境は `/app`（ローカルディスク）に置
 | `SKIP_MODELS` | `1` でモデルを取らない | なし |
 | `ENABLE_JUPYTER` | `true` で JupyterLab を 8888 に立てる（トークンは `JUPYTER_TOKEN`、無ければ `~/.packet-logs/jupyter-token` に作る） | `false` |
 | `TORCH_PACKAGES` / `TORCH_INDEX_URL` | PyTorch の版と取得元 | `torch==2.11.0` ほか / cu128（packet.ai の公式 ComfyUI レシピと同じ） |
+
+### 例: Wan2.2 を fp16 で試す（VRAM 80GB 以上）
+
+RTX PRO 6000（96GB）などでは、fp8 の代わりに fp16 の Wan2.2（high・low 各 28.6GB）とテキストエンコーダー（11.4GB）が載ります。`EXTRA_` で足すと fp8 も残るので、同じ GPU で比べられます（追加で約 69GB 取ります）。
+
+```bash
+export EXTRA_DIFFUSION_MODEL_URLS="\
+wan2.2_i2v_high_noise_14B_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp16.safetensors \
+wan2.2_i2v_low_noise_14B_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp16.safetensors"
+export EXTRA_TEXT_ENCODER_URLS="umt5_xxl_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp16.safetensors"
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- anima-wan22
+```
+
+同梱の `wan22_i2v_H8L4.json` は fp8 のファイル名を指しているので、拡散モデル2つとテキストエンコーダーの読み込みノードで fp16 のファイルを選び直します。fp16 での動作と画質の差は未確認です。
 
 ---
 

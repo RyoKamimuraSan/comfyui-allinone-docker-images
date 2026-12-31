@@ -13,7 +13,7 @@ A Docker image for easy ComfyUI deployment with automatic model downloading and 
 
 - Paperspace Notebooks
 - RunPod
-- packet.ai (setup script; not yet verified on a real GPU)
+- packet.ai (setup script)
 - Local Docker
 
 **Docker Hub**: [ryokamimurasan](https://hub.docker.com/u/ryokamimurasan)
@@ -65,7 +65,7 @@ Tested and confirmed working on RunPod. Uses `/workspace` for storage persistenc
 
 packet.ai does not let you pick your own Docker image (GPUs boot from the operator's fixed image, and Docker does not run inside). Use `packet-ai/setup.sh` instead: it builds the same contents inside a running GPU. It reads the same node lists (`custom-nodes/`) and model lists (the ENV in `Dockerfile.<image>`) as the Docker images.
 
-> Not yet verified on a real packet.ai GPU. It was written from packet.ai's public dashboard source and docs, and checked up to ComfyUI startup on a Linux machine without a GPU.
+> Verified on a real GPU: anima-wan22 on an RTX PRO 6000 (torch 2.11.0+cu128) — setup, key check, Anima image and Wan2.2 i2v generation. minimax-h3 is not yet verified on a real GPU. Pasting the line into the dashboard's Terminal tab also works.
 
 ### Usage
 
@@ -111,6 +111,20 @@ Put `export` lines before the `curl` line. Model URLs (`<TYPE>_URLS`), `CIVITAI_
 | `SKIP_MODELS` | `1` skips model downloads | unset |
 | `ENABLE_JUPYTER` | `true` starts JupyterLab on 8888 (token from `JUPYTER_TOKEN`, otherwise created in `~/.packet-logs/jupyter-token`) | `false` |
 | `TORCH_PACKAGES` / `TORCH_INDEX_URL` | PyTorch version and index | `torch==2.11.0` etc. / cu128 (same as packet.ai's official ComfyUI recipe) |
+
+### Example: try Wan2.2 in fp16 (80GB+ VRAM)
+
+On an RTX PRO 6000 (96GB) or similar, the fp16 Wan2.2 models (high and low, 28.6GB each) and text encoder (11.4GB) fit instead of fp8. Adding them with `EXTRA_` keeps the fp8 files, so both can be compared on the same GPU (about 69GB more to download).
+
+```bash
+export EXTRA_DIFFUSION_MODEL_URLS="\
+wan2.2_i2v_high_noise_14B_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp16.safetensors \
+wan2.2_i2v_low_noise_14B_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp16.safetensors"
+export EXTRA_TEXT_ENCODER_URLS="umt5_xxl_fp16.safetensors::https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp16.safetensors"
+curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-docker-images/main/packet-ai/setup.sh | bash -s -- anima-wan22
+```
+
+The bundled `wan22_i2v_H8L4.json` points at the fp8 file names; pick the fp16 files in the two diffusion model loaders and the text encoder loader. fp16 behavior and the quality difference are not verified yet.
 
 ---
 
