@@ -105,6 +105,7 @@ Put `export` lines before the `curl` line. Model URLs (`<TYPE>_URLS`), `CIVITAI_
 |------|------|------|
 | `COMFYUI_PORT` | ComfyUI port | `8188` |
 | `COMFY_TOKEN` | Key for the public URL. **Normally leave it unset** (one is generated per launch in `~/.packet-logs/comfy-token`). If set, 16+ alphanumerics (`-` `_` allowed); any other value is ignored and a key is generated | generated |
+| `COMFY_TOKEN_SHA256` | sha256 (64 hex characters) of a key chosen by an external tool. That key is accepted without ever being sent to the GPU; the key generated on the GPU still works. Setup stops if the value is malformed | unset |
 | `COMFY_AUTH` | `off` removes the key check (anyone can use the public URL) | `on` |
 | `EXTRA_<TYPE>_URLS` | Adds to the default model list (e.g. `EXTRA_LORA_URLS`; `<TYPE>_URLS` replaces the list). Pass `CIVITAI_API_KEY` too for Civitai URLs | unset |
 | `HF_DOWNLOADER` | How Hugging Face models are fetched: `hf` uses `hf download` (hf-xet high-performance transfer), `aria2c` is the previous behavior. Civitai and others always use aria2c | `hf` |

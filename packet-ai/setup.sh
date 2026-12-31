@@ -17,6 +17,7 @@
 #   CIVITAI_API_KEY HF_TOKEN EXTRA_CUSTOM_NODE_URLS
 #   <種類>_URLS（Dockerfile の ENV と同じ名前。一覧を置き換える） EXTRA_<種類>_URLS（一覧に足す。例: EXTRA_LORA_URLS）
 #   COMFY_TOKEN（公開 URL の鍵。無ければ ~/.packet-logs/comfy-token に作る） COMFY_AUTH=off（鍵を外す）
+#   COMFY_TOKEN_SHA256（外の道具が決めた鍵の sha256。16 進 64 文字。鍵そのものを渡さずに、その鍵でも通す）
 #   HF_DOWNLOADER（既定 hf。aria2c にすると Hugging Face も aria2c で取る）
 #   SKIP_MODELS=1（モデルを取らない） ENABLE_JUPYTER=true（JupyterLab も 8888 で立てる）
 #   TORCH_PACKAGES / TORCH_INDEX_URL（既定は packet.ai の公式レシピと同じ torch 2.11.0 + cu128）
@@ -30,6 +31,12 @@ APP=/app   # 補助スクリプト（scripts/）が /app を前提にしてい�
 
 SUDO=""
 [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+
+# 外の道具が決めた鍵の sha256。形が違えば、何も入れずに止める（鍵の無い ComfyUI を立てないため）
+if [ -n "${COMFY_TOKEN_SHA256:-}" ] && ! [[ "$COMFY_TOKEN_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]; then
+    echo "[AUTH] ERROR: COMFY_TOKEN_SHA256 は 16 進 64 文字。セットアップを止めた" >&2
+    exit 2
+fi
 
 usage() {
     echo "usage: setup.sh <anima-wan22|minimax-h3>" >&2
@@ -206,6 +213,7 @@ cd $APP
 source $APP/venv/bin/activate
 export HF_HOME="$HF_HOME"
 export COMFY_TOKEN_FILE="$token_file"
+export COMFY_TOKEN_SHA256="${COMFY_TOKEN_SHA256:-}"
 while true; do
     python main.py --listen $COMFYUI_LISTEN --port $COMFYUI_PORT ${COMFYUI_EXTRA_ARGS:-}
     echo "[COMFYUI] exited (\$?), restarting in 10s"
