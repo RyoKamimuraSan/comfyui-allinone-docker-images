@@ -26,7 +26,8 @@ ComfyUI を Docker で簡単にデプロイするためのイメージ。Papersp
 │   └── install_custom_nodes.sh   # 起動時に EXTRA_CUSTOM_NODE_URLS のノードを入れる
 ├── packet-ai/
 │   ├── setup.sh                  # packet.ai 用（Docker イメージを指定できないので、GPU の中で同じ中身を組み立てる）
-│   └── dockerfile_env.py         # Dockerfile の ENV からモデルの一覧を読む（setup.sh が使う）
+│   ├── dockerfile_env.py         # Dockerfile の ENV からモデルの一覧を読む（setup.sh が使う）
+│   └── gate/                     # 公開ポートからの要求に鍵を求める ComfyUI 拡張（setup.sh が custom_nodes に置く）
 └── README.md
 ```
 

@@ -14,7 +14,9 @@
 #
 # 変えられる環境変数（curl の行の前に export で書く）:
 #   COMFYUI_PORT（既定 8188） COMFYUI_LISTEN（既定 0.0.0.0） COMFYUI_EXTRA_ARGS
-#   CIVITAI_API_KEY HF_TOKEN EXTRA_CUSTOM_NODE_URLS <種類>_URLS（Dockerfile の ENV と同じ名前）
+#   CIVITAI_API_KEY HF_TOKEN EXTRA_CUSTOM_NODE_URLS
+#   <種類>_URLS（Dockerfile の ENV と同じ名前。一覧を置き換える） EXTRA_<種類>_URLS（一覧に足す。例: EXTRA_LORA_URLS）
+#   COMFY_TOKEN（公開 URL の鍵。無ければ ~/.packet-logs/comfy-token に作る） COMFY_AUTH=off（鍵を外す）
 #   SKIP_MODELS=1（モデルを取らない） ENABLE_JUPYTER=true（JupyterLab も 8888 で立てる）
 #   TORCH_PACKAGES / TORCH_INDEX_URL（既定は packet.ai の公式レシピと同じ torch 2.11.0 + cu128）
 set -euo pipefail
@@ -166,15 +168,35 @@ while IFS=$'\t' read -r name value; do
     if [ -z "${!name+x}" ]; then
         export "$name=$value"
     fi
+    extra="EXTRA_$name"   # 一覧を置き換えずに足す（例: EXTRA_LORA_URLS）
+    if [ -n "${!extra:-}" ]; then
+        export "$name=${!name} ${!extra}"
+    fi
 done < <(python "$REPO_DIR/packet-ai/dockerfile_env.py" "$DOCKERFILE")
 
 step "6/6 起動"
+# 公開したポートは誰でも届くので、GPU の外からの要求には鍵を求める（COMFY_AUTH=off で外せる）
+token_file="$LOG_DIR/comfy-token"
+if [ "${COMFY_AUTH:-on}" = "off" ]; then
+    rm -rf "$APP/custom_nodes/packet_gate"
+    echo "[AUTH] WARNING: COMFY_AUTH=off。公開した URL は誰でも使える"
+else
+    if [ -n "${COMFY_TOKEN:-}" ]; then
+        (umask 077 && printf '%s\n' "$COMFY_TOKEN" > "$token_file")
+    elif [ ! -s "$token_file" ]; then
+        (umask 077 && python -c 'import secrets; print(secrets.token_urlsafe(32))' > "$token_file")
+    fi
+    rm -rf "$APP/custom_nodes/packet_gate"
+    cp -r "$REPO_DIR/packet-ai/gate" "$APP/custom_nodes/packet_gate"
+    echo "[AUTH] 鍵: $token_file（ブラウザは http://<公開URL>/?token=<鍵>、API は ヘッダ X-Comfy-Token）"
+fi
 cat > "$APP/run-comfyui.sh" <<EOF
 #!/bin/bash
 # setup.sh が作る。ComfyUI を動かし、落ちたら 10 秒後に上げ直す
 cd $APP
 source $APP/venv/bin/activate
 export HF_HOME="$HF_HOME"
+export COMFY_TOKEN_FILE="$token_file"
 while true; do
     python main.py --listen $COMFYUI_LISTEN --port $COMFYUI_PORT ${COMFYUI_EXTRA_ARGS:-}
     echo "[COMFYUI] exited (\$?), restarting in 10s"
@@ -186,6 +208,27 @@ pkill -f "$APP/run-comfyui.sh" 2>/dev/null || true
 pkill -f "main.py --listen .* --port $COMFYUI_PORT" 2>/dev/null || true
 nohup setsid "$APP/run-comfyui.sh" > "$LOG_DIR/comfyui.log" 2>&1 < /dev/null &
 echo "[COMFYUI] port $COMFYUI_PORT (log: $LOG_DIR/comfyui.log)"
+
+# 鍵の仕組みが効いているかを確かめる。効いていなければ、開いたままにせず止める
+if [ "${COMFY_AUTH:-on}" != "off" ]; then
+    own_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    code=000
+    for _ in $(seq 1 60); do
+        code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://${own_ip:-127.0.0.1}:$COMFYUI_PORT/" || true)"
+        [ "$code" != "000" ] && break
+        sleep 5
+    done
+    if [ -z "$own_ip" ]; then
+        echo "[AUTH] WARNING: 自分の IP が分からず、鍵の確かめを飛ばした"
+    elif [ "$code" = "403" ]; then
+        echo "[AUTH] OK: 鍵の無い外からの要求は 403"
+    else
+        pkill -f "$APP/run-comfyui.sh" 2>/dev/null || true
+        pkill -f "main.py --listen .* --port $COMFYUI_PORT" 2>/dev/null || true
+        echo "[AUTH] ERROR: 鍵の無い要求が $code を返した。ComfyUI を止めた（$LOG_DIR/comfyui.log を確認）"
+        exit 1
+    fi
+fi
 
 if [ "${ENABLE_JUPYTER:-false}" = "true" ]; then
     pip install -q jupyterlab

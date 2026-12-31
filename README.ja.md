@@ -85,7 +85,7 @@ curl -fsSL https://raw.githubusercontent.com/RyoKamimuraSan/comfyui-allinone-doc
 
 ComfyUI はポート **8188** で待ちます。
 
-- ダッシュボードの GPU カード → **Exposed Services** → **Expose Port**（Port `8188`・Protocol `TCP`・Service Type `HTTP`）。出てくる URL は**認証なしで誰でも開けます**
+- ダッシュボードの GPU カード → **Exposed Services** → **Expose Port**（Port `8188`・Protocol `TCP`・Service Type `HTTP`）。GPU の外からの要求には鍵が要ります（鍵は `cat ~/.packet-logs/comfy-token`）。ブラウザは `http://<公開URL>/?token=<鍵>` で開き、API は ヘッダ `X-Comfy-Token: <鍵>` を付けます。鍵はリポジトリには無く、GPU ごとに作ります
 - 自分だけで使うなら SSH で引く：`ssh -p <port> -L 8188:localhost:8188 ubuntu@<host>` → `http://localhost:8188`
 
 ### ストレージと料金
@@ -104,6 +104,9 @@ ComfyUI 本体と Python の環境は `/app`（ローカルディスク）に置
 | 変数 | 説明 | 既定 |
 |------|------|------|
 | `COMFYUI_PORT` | ComfyUI のポート | `8188` |
+| `COMFY_TOKEN` | 公開 URL の鍵（16 文字以上）。無ければ起動ごとに作り `~/.packet-logs/comfy-token` に置く | 自動で作る |
+| `COMFY_AUTH` | `off` で鍵を外す（公開 URL が誰でも使えるようになる） | `on` |
+| `EXTRA_<種類>_URLS` | 既定のモデルの一覧に足す（例: `EXTRA_LORA_URLS`。`<種類>_URLS` は一覧を置き換える）。Civitai の URL は `CIVITAI_API_KEY` も渡す | なし |
 | `SKIP_MODELS` | `1` でモデルを取らない | なし |
 | `ENABLE_JUPYTER` | `true` で JupyterLab を 8888 に立てる（トークンは `JUPYTER_TOKEN`、無ければ `~/.packet-logs/jupyter-token` に作る） | `false` |
 | `TORCH_PACKAGES` / `TORCH_INDEX_URL` | PyTorch の版と取得元 | `torch==2.11.0` ほか / cu128（packet.ai の公式 ComfyUI レシピと同じ） |

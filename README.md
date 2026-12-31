@@ -85,7 +85,7 @@ Setup runs in the background. Follow it with `tail -f ~/.packet-logs/setup.log`;
 
 ComfyUI listens on port **8188**.
 
-- GPU card → **Exposed Services** → **Expose Port** (Port `8188`, Protocol `TCP`, Service Type `HTTP`). **Anyone can open the resulting URL without authentication**
+- GPU card → **Exposed Services** → **Expose Port** (Port `8188`, Protocol `TCP`, Service Type `HTTP`). Requests from outside the GPU need a key (`cat ~/.packet-logs/comfy-token`). Open `http://<public URL>/?token=<key>` in a browser, or send the header `X-Comfy-Token: <key>` from API clients. The key is not in this repository; it is generated per GPU
 - For private use, tunnel over SSH: `ssh -p <port> -L 8188:localhost:8188 ubuntu@<host>` → `http://localhost:8188`
 
 ### Storage and cost
@@ -104,6 +104,9 @@ Put `export` lines before the `curl` line. Model URLs (`<TYPE>_URLS`), `CIVITAI_
 | Variable | Description | Default |
 |------|------|------|
 | `COMFYUI_PORT` | ComfyUI port | `8188` |
+| `COMFY_TOKEN` | Key for the public URL (16+ characters). Otherwise one is generated per launch in `~/.packet-logs/comfy-token` | generated |
+| `COMFY_AUTH` | `off` removes the key check (anyone can use the public URL) | `on` |
+| `EXTRA_<TYPE>_URLS` | Adds to the default model list (e.g. `EXTRA_LORA_URLS`; `<TYPE>_URLS` replaces the list). Pass `CIVITAI_API_KEY` too for Civitai URLs | unset |
 | `SKIP_MODELS` | `1` skips model downloads | unset |
 | `ENABLE_JUPYTER` | `true` starts JupyterLab on 8888 (token from `JUPYTER_TOKEN`, otherwise created in `~/.packet-logs/jupyter-token`) | `false` |
 | `TORCH_PACKAGES` / `TORCH_INDEX_URL` | PyTorch version and index | `torch==2.11.0` etc. / cu128 (same as packet.ai's official ComfyUI recipe) |
