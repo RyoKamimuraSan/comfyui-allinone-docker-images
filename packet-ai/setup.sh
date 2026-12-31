@@ -185,9 +185,14 @@ if [ "${COMFY_AUTH:-on}" = "off" ]; then
     rm -rf "$APP/custom_nodes/packet_gate"
     echo "[AUTH] WARNING: COMFY_AUTH=off。公開した URL は誰でも使える"
 else
-    if [ -n "${COMFY_TOKEN:-}" ]; then
+    # 指定の鍵は 16 文字以上の英数字（と - _）だけ受け取る。説明文の貼り間違いなどは使わず、作り直す
+    if [[ "${COMFY_TOKEN:-}" =~ ^[A-Za-z0-9_-]{16,}$ ]]; then
         (umask 077 && printf '%s\n' "$COMFY_TOKEN" > "$token_file")
-    elif [ ! -s "$token_file" ]; then
+    elif [ -n "${COMFY_TOKEN:-}" ]; then
+        echo "[AUTH] WARNING: COMFY_TOKEN が 16 文字以上の英数字（- _ 可）でないので使わない。鍵を新しく作る"
+        : > "$token_file"
+    fi
+    if [ ! -s "$token_file" ]; then
         (umask 077 && python -c 'import secrets; print(secrets.token_urlsafe(32))' > "$token_file")
     fi
     rm -rf "$APP/custom_nodes/packet_gate"
@@ -216,17 +221,17 @@ echo "[COMFYUI] port $COMFYUI_PORT (log: $LOG_DIR/comfyui.log)"
 # 鍵の仕組みが効いているかを確かめる。効いていなければ、開いたままにせず止める
 if [ "${COMFY_AUTH:-on}" != "off" ]; then
     own_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    [ -n "$own_ip" ] || own_ip="$(python -c "import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(('10.255.255.255', 1)); print(s.getsockname()[0])" 2>/dev/null || true)"
     code=000
     for _ in $(seq 1 60); do
         code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://${own_ip:-127.0.0.1}:$COMFYUI_PORT/" || true)"
         [ "$code" != "000" ] && break
         sleep 5
     done
-    if [ -z "$own_ip" ]; then
-        echo "[AUTH] WARNING: 自分の IP が分からず、鍵の確かめを飛ばした"
-    elif [ "$code" = "403" ]; then
+    if [ -n "$own_ip" ] && [ "$code" = "403" ]; then
         echo "[AUTH] OK: 鍵の無い外からの要求は 403"
     else
+        [ -n "$own_ip" ] || code="確かめられず（自分の IP が分からない）"
         pkill -f "$APP/run-comfyui.sh" 2>/dev/null || true
         pkill -f "main.py --listen .* --port $COMFYUI_PORT" 2>/dev/null || true
         echo "[AUTH] ERROR: 鍵の無い要求が $code を返した。ComfyUI を止めた（$LOG_DIR/comfyui.log を確認）"

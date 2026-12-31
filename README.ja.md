@@ -104,7 +104,7 @@ ComfyUI 本体と Python の環境は `/app`（ローカルディスク）に置
 | 変数 | 説明 | 既定 |
 |------|------|------|
 | `COMFYUI_PORT` | ComfyUI のポート | `8188` |
-| `COMFY_TOKEN` | 公開 URL の鍵（16 文字以上）。無ければ起動ごとに作り `~/.packet-logs/comfy-token` に置く | 自動で作る |
+| `COMFY_TOKEN` | 公開 URL の鍵。**ふつうは指定しない**（起動ごとに作り `~/.packet-logs/comfy-token` に置く）。指定するなら 16 文字以上の英数字（`-` `_` 可）。合わない値は使わず、作り直す | 自動で作る |
 | `COMFY_AUTH` | `off` で鍵を外す（公開 URL が誰でも使えるようになる） | `on` |
 | `EXTRA_<種類>_URLS` | 既定のモデルの一覧に足す（例: `EXTRA_LORA_URLS`。`<種類>_URLS` は一覧を置き換える）。Civitai の URL は `CIVITAI_API_KEY` も渡す | なし |
 | `HF_DOWNLOADER` | Hugging Face のモデルの取り方。`hf` は `hf download`（hf-xet の高速転送）、`aria2c` は従来どおり。Civitai などは常に aria2c | `hf` |
