@@ -60,6 +60,10 @@ if [ "${1:-}" != "--run" ]; then
     fi
     [ -f "$REPO_DIR/Dockerfile.$IMAGE" ] || { echo "[SETUP] unknown image: $IMAGE" >&2; usage; }
     mkdir -p "$LOG_DIR"
+    if pgrep -f "packet-ai/setup.sh --run" >/dev/null 2>&1; then
+        echo "[SETUP] セットアップがもう動いている。進み具合: tail -f $LOG_DIR/setup.log"
+        exit 0
+    fi
     nohup setsid bash "$REPO_DIR/packet-ai/setup.sh" --run "$IMAGE" > "$LOG_DIR/setup.log" 2>&1 < /dev/null &
     echo "[SETUP] $IMAGE のセットアップを裏で始めました"
     echo "[SETUP] 進み具合: tail -f $LOG_DIR/setup.log"
@@ -202,6 +206,7 @@ else
     if [ ! -s "$token_file" ]; then
         (umask 077 && python -c 'import secrets; print(secrets.token_urlsafe(32))' > "$token_file")
     fi
+    chmod 600 "$token_file"
     rm -rf "$APP/custom_nodes/packet_gate"
     cp -r "$REPO_DIR/packet-ai/gate" "$APP/custom_nodes/packet_gate"
     echo "[AUTH] 鍵: $token_file（ブラウザは http://<公開URL>/?token=<鍵>、API は ヘッダ X-Comfy-Token）"
